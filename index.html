@@ -35,7 +35,7 @@
   <div id="loginView" class="login-box">
     <h2>Iniciar sesión — Frutamix#1</h2>
     <label for="loginUser">Usuario</label>
-    <input id="loginUser" type="text" autocomplete="username" placeholder="Oscar Hernández" />
+    <input id="loginUser" type="text" autocomplete="username" placeholder="Oscar o María" />
     <label for="loginPass">Contraseña</label>
     <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••" />
     <button id="btnLogin" type="button" style="width:100%">Entrar al POS</button>
@@ -124,9 +124,16 @@
 
     const LOCAL_USERS = [
       {
-        name: 'Oscar Hernández',
-        key: 'oscar hernandez',
-        pin: '2122',
+        name: 'Oscar',
+        key: 'oscar',
+        pin: '2212',
+        role: 'vendedor',
+        canAnnul: true
+      },
+      {
+        name: 'María',
+        key: 'maria',
+        pin: '1211',
         role: 'vendedor',
         canAnnul: true
       }
@@ -341,7 +348,7 @@
         total,
         total_cordobas: total,
         total_dolares: totalDolares,
-        usuario_login: currentSession?.name || 'Oscar Hernández',
+        usuario_login: currentSession?.name || 'Oscar',
         estado: 'emitida'
       };
 
