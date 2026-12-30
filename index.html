@@ -53,7 +53,7 @@
     .btn-green:hover { background: var(--green-hover); }
     .btn-orange { background: var(--orange); border-color: transparent; }
     .btn-secondary { background: var(--btn); }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .tab.active { background: var(--accent); border-color: transparent; }
     .grid-pos { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
     @media (max-width: 840px) { .grid-pos { grid-template-columns: 1fr; } }
@@ -124,7 +124,10 @@
 
     <div class="grid-pos">
       <section class="panel">
-        <div class="tabs" id="categoryTabs"></div>
+        <div class="tabs">
+          <div id="categoryTabs" class="tabs"></div>
+          <button type="button" class="btn-secondary admin-only hidden" id="addCremaBtn">+ Producto crema</button>
+        </div>
         <div class="products" id="productsGrid"></div>
       </section>
 
@@ -255,7 +258,13 @@
         {
           id: "fruta-con-crema",
           titulo: "Fruta con crema",
-          productos: []
+          productos: [
+            { nombre: "Crema especial (editar)", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]}
+          ]
         }
       ]
     };
@@ -330,6 +339,40 @@
       document.getElementById("cierrePanel").classList.add("hidden");
     };
 
+    document.getElementById("addCremaBtn").onclick = async () => {
+      if (sesion?.rol !== "admin") return;
+      const nombre = (prompt("Nombre del producto con crema:") || "").trim();
+      if (!nombre) return;
+      const p = Number(prompt("Precio Pequeño (C$):", "60")) || 60;
+      const m = Number(prompt("Precio Mediano (C$):", "100")) || 100;
+      const g = Number(prompt("Precio Grande (C$):", "150")) || 150;
+
+      const cremaCat = CATALOGO_FRUTAMIX.categorias[1];
+      const sinPlaceholder = cremaCat.productos.filter((x) => !x.nombre.includes("(editar)"));
+      sinPlaceholder.push({
+        nombre,
+        variantes: [
+          { tamano: "Pequeño", precio: p },
+          { tamano: "Mediano", precio: m },
+          { tamano: "Grande", precio: g }
+        ]
+      });
+      cremaCat.productos = sinPlaceholder;
+
+      if (sb) {
+        const slug = nombre.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 4) || "CRM";
+        await sb.from("productos").insert([
+          { sku: `FCR-${slug}-P`, nombre: `${nombre} - Pequeño`, unidad_medida: "vaso", precio_base: p },
+          { sku: `FCR-${slug}-M`, nombre: `${nombre} - Mediano`, unidad_medida: "vaso", precio_base: m },
+          { sku: `FCR-${slug}-G`, nombre: `${nombre} - Grande`, unidad_medida: "vaso", precio_base: g }
+        ]);
+      }
+
+      categoriaActiva = "fruta-con-crema";
+      renderTabs();
+      renderProducts();
+    };
+
     function getTasa() {
       const val = parseFloat(document.getElementById("tasaInput").value);
       return Number.isFinite(val) && val > 0 ? val : 36.8;
@@ -353,7 +396,7 @@
       const cat = CATALOGO_FRUTAMIX.categorias.find((c) => c.id === categoriaActiva);
       grid.innerHTML = "";
       if (!cat || !cat.productos.length) {
-        grid.innerHTML = `<div class="muted">Sin productos aún en ${cat ? cat.titulo : "esta carpeta"}. Agrégalos en Supabase con prefijo <strong>FCR-</strong> o en el arreglo local.</div>`;
+        grid.innerHTML = `<div class="muted">Carpeta vacía.</div>`;
         return;
       }
       cat.productos.forEach((prod) => {
@@ -532,8 +575,7 @@
 
       for (const row of data) {
         const sku = (row.sku || "").toUpperCase();
-        const esCrema = sku.startsWith("FCR-");
-        const targetMap = esCrema ? cremaMap : chileMap;
+        const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
         const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
         const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
 
@@ -541,7 +583,7 @@
         targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
       }
 
-      CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
+      if (chileMap.size) CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
       if (cremaMap.size) CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
       renderTabs();
       renderProducts();
