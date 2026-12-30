@@ -88,6 +88,7 @@
     .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
     .badge-open { color: #4ade80; font-weight: 700; }
     .badge-closed { color: #ff6b6b; font-weight: 700; }
+    .tag-local { font-size: 0.78rem; color: #fbbf24; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
       display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
@@ -96,7 +97,19 @@
       width: 100%; max-width: 820px; max-height: 88vh; overflow: auto;
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
     }
+    .ticket-box {
+      background: #12151b; border: 1px dashed var(--border); border-radius: 10px;
+      padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem;
+      white-space: pre-wrap;
+    }
     .hidden { display: none !important; }
+    @media print {
+      body { background: #fff; color: #000; padding: 0; }
+      body > *:not(#ticketModal) { display: none !important; }
+      #ticketModal { position: static; background: none; padding: 0; }
+      .modal-card { border: none; max-height: none; box-shadow: none; background: #fff; color: #000; }
+      .no-print { display: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -217,7 +230,10 @@
     <section class="panel">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <h2 style="margin: 0;">Facturas</h2>
-        <button type="button" class="btn-secondary" id="refreshInvoicesBtn">Actualizar</button>
+        <div class="controls">
+          <button type="button" class="btn-secondary" id="syncLocalBtn">Sincronizar pendientes</button>
+          <button type="button" class="btn-secondary" id="refreshInvoicesBtn">Actualizar</button>
+        </div>
       </div>
       <table>
         <thead>
@@ -229,10 +245,11 @@
             <th>Total C$</th>
             <th>Vuelto</th>
             <th>Estado</th>
+            <th>Ticket</th>
           </tr>
         </thead>
         <tbody id="invoicesBody">
-          <tr><td colspan="7" class="muted">Cargando facturas...</td></tr>
+          <tr><td colspan="8" class="muted">Cargando facturas...</td></tr>
         </tbody>
       </table>
     </section>
@@ -282,9 +299,25 @@
     </div>
   </div>
 
+  <div class="modal-backdrop hidden" id="ticketModal">
+    <div class="modal-card" style="max-width: 440px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;" class="no-print">
+        <h2 style="margin:0;">Ticket de venta</h2>
+        <button type="button" class="btn-secondary" id="closeTicketModalBtn">Cerrar</button>
+      </div>
+      <div id="ticketContent" class="ticket-box" style="margin-top:12px;"></div>
+      <div class="actions no-print">
+        <button type="button" class="btn-green" id="printTicketBtn">Imprimir</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = "TU_SUPABASE_URL";
     const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
+
+    const STORAGE_FACTURAS = "frutamix_facturas_local_v1";
+    const STORAGE_CIERRES = "frutamix_cierres_local_v1";
 
     const USUARIOS = {
       oscar: { nombre: "Oscar", pass: "2212", rol: "admin" },
@@ -365,6 +398,7 @@
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let pedido = [];
     let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+    let facturasCache = [];
 
     function inicializarSupabase() {
       if (
@@ -376,6 +410,14 @@
       ) {
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       }
+    }
+
+    function leerLocal(key) {
+      try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch (_) { return []; }
+    }
+
+    function guardarLocal(key, rows) {
+      localStorage.setItem(key, JSON.stringify(rows));
     }
 
     function normalizarUsuario(valor) {
@@ -415,8 +457,10 @@
       }
 
       if (sesion) {
+        const pendientes = leerLocal(STORAGE_FACTURAS).filter((f) => f._local).length;
+        const modoTxt = sb ? "Supabase conectado" : "Respaldo local activo";
         document.getElementById("sessionInfo").textContent =
-          `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
+          `Usuario: ${sesion.nombre} (${sesion.rol}) · ${modoTxt}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
       }
     }
 
@@ -425,6 +469,7 @@
       anulacionAutorizada = null;
       document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("voidModal").classList.add("hidden");
+      document.getElementById("ticketModal").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("loginView").classList.remove("hidden");
@@ -459,27 +504,23 @@
     }
 
     function entrarLogin() {
-      const user = document.getElementById("loginUser").value;
-      const pass = document.getElementById("loginPass").value;
-      const status = document.getElementById("loginStatus");
-      const valid = validarCredenciales(user, pass);
+      const valid = validarCredenciales(
+        document.getElementById("loginUser").value,
+        document.getElementById("loginPass").value
+      );
       if (!valid) {
-        status.textContent = "Credenciales inválidas.";
+        document.getElementById("loginStatus").textContent = "Credenciales inválidas.";
         return;
       }
-      status.textContent = "";
+      document.getElementById("loginStatus").textContent = "";
       sesion = valid;
       if (cajaEstado.abierta) mostrarApp();
       else mostrarApertura();
     }
 
     document.getElementById("loginBtn").onclick = entrarLogin;
-    document.getElementById("loginUser").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") entrarLogin();
-    });
-    document.getElementById("loginPass").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") entrarLogin();
-    });
+    document.getElementById("loginUser").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
+    document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
 
     document.getElementById("confirmOpeningBtn").onclick = async () => {
       const status = document.getElementById("openingStatus");
@@ -490,16 +531,27 @@
         return;
       }
       cajaEstado = { abierta: true, caja, fondoInicial: Number(fondo.toFixed(2)) };
+      const aperturaRow = {
+        caja,
+        cajero: sesion.nombre,
+        efectivo_cordobas: cajaEstado.fondoInicial,
+        modo: "apertura",
+        observacion: "Apertura de caja",
+        fecha: new Date().toISOString()
+      };
       if (sb) {
         try {
-          await sb.from("cierres_caja").insert({
-            caja,
-            cajero: sesion.nombre,
-            efectivo_cordobas: cajaEstado.fondoInicial,
-            modo: "apertura",
-            observacion: "Apertura de caja"
-          });
-        } catch (_) {}
+          const { error } = await sb.from("cierres_caja").insert(aperturaRow);
+          if (error) throw error;
+        } catch (_) {
+          const cierres = leerLocal(STORAGE_CIERRES);
+          cierres.push({ ...aperturaRow, _local: true });
+          guardarLocal(STORAGE_CIERRES, cierres);
+        }
+      } else {
+        const cierres = leerLocal(STORAGE_CIERRES);
+        cierres.push({ ...aperturaRow, _local: true });
+        guardarLocal(STORAGE_CIERRES, cierres);
       }
       mostrarApp();
     };
@@ -668,10 +720,39 @@
       renderPayments();
     };
 
+    function abrirTicket(f) {
+      const lineas = (f.detalle || []).map((i) =>
+        `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`
+      ).join("\n");
+      document.getElementById("ticketContent").textContent = [
+        "FRUTAMIX#1",
+        `Factura: ${f.correlativo || f.id}`,
+        `Fecha: ${new Date(f.fecha || Date.now()).toLocaleString("es-NI")}`,
+        `Caja: ${f.caja || "-"} · Cajero: ${f.cajero || "-"}`,
+        `Estado: ${f.estado || "emitida"}`,
+        "----------------------------------------",
+        lineas || "Detalle no disponible",
+        "----------------------------------------",
+        `Pago: ${f.pago || "Efectivo"}`,
+        `Total: ${Number(f.total || 0).toFixed(2)} C$`,
+        `Vuelto: ${Number(f.vuelto || 0).toFixed(2)} C$`
+      ].join("\n");
+      document.getElementById("ticketModal").classList.remove("hidden");
+    }
+
+    window.verTicket = (id) => {
+      const found = facturasCache.find((f) => String(f.id) === String(id) || String(f.correlativo) === String(id));
+      if (found) abrirTicket(found);
+    };
+
+    document.getElementById("closeTicketModalBtn").onclick = () => {
+      document.getElementById("ticketModal").classList.add("hidden");
+    };
+    document.getElementById("printTicketBtn").onclick = () => window.print();
+
     document.getElementById("checkoutBtn").onclick = async () => {
       const status = document.getElementById("posStatus");
       if (!cajaEstado.abierta) { status.textContent = "La caja está cerrada."; return; }
-      if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
       if (!pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
 
       const tasa = getTasa();
@@ -681,8 +762,7 @@
 
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
       const metodosTexto = pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
-
-      const { error } = await sb.from("facturas").insert({
+      const facturaPayload = {
         correlativo,
         caja: document.getElementById("cajaSelect").value,
         cajero: sesion.nombre,
@@ -690,23 +770,49 @@
         total: Number(totalC.toFixed(2)),
         vuelto: Number((cubiertoC - totalC).toFixed(2)),
         estado: "emitida",
-        detalle: pedido
-      });
+        detalle: JSON.parse(JSON.stringify(pedido)),
+        fecha: new Date().toISOString()
+      };
 
-      if (error) { status.textContent = `Error al facturar: ${error.message}`; return; }
-      status.textContent = `Factura ${correlativo} registrada.`;
+      let guardadaEnNube = false;
+      if (sb) {
+        try {
+          const { error } = await sb.from("facturas").insert({
+            correlativo: facturaPayload.correlativo,
+            caja: facturaPayload.caja,
+            cajero: facturaPayload.cajero,
+            pago: facturaPayload.pago,
+            total: facturaPayload.total,
+            vuelto: facturaPayload.vuelto,
+            estado: facturaPayload.estado,
+            detalle: facturaPayload.detalle
+          });
+          if (error) throw error;
+          guardadaEnNube = true;
+        } catch (_) {}
+      }
+
+      if (!guardadaEnNube) {
+        const locales = leerLocal(STORAGE_FACTURAS);
+        locales.unshift({ id: `LOC-${Date.now()}`, ...facturaPayload, _local: true });
+        guardarLocal(STORAGE_FACTURAS, locales);
+        status.textContent = `Factura ${correlativo} guardada en respaldo local.`;
+      } else {
+        status.textContent = `Factura ${correlativo} registrada en Supabase.`;
+      }
+
+      abrirTicket(facturaPayload);
       pedido = [];
       pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
       renderOrder();
       renderPayments();
+      actualizarEstadoCajaUI();
       await loadInvoices();
     };
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
       const status = document.getElementById("cierreStatus");
-      if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
-
-      const { error } = await sb.from("cierres_caja").insert({
+      const cierrePayload = {
         caja: document.getElementById("cajaSelect").value,
         cajero: sesion.nombre,
         tasa_cambio: getTasa(),
@@ -715,69 +821,134 @@
         transferencias_cordobas: parseFloat(document.getElementById("cierreTransferencias").value) || 0,
         tarjetas_cordobas: parseFloat(document.getElementById("cierreTarjetas").value) || 0,
         observacion: document.getElementById("cierreNota").value.trim() || null,
-        modo: "ciego"
-      });
+        modo: "ciego",
+        fecha: new Date().toISOString()
+      };
 
-      if (error) { status.textContent = `Error al enviar cierre: ${error.message}`; return; }
+      let enviado = false;
+      if (sb) {
+        try {
+          const { error } = await sb.from("cierres_caja").insert({
+            caja: cierrePayload.caja,
+            cajero: cierrePayload.cajero,
+            tasa_cambio: cierrePayload.tasa_cambio,
+            efectivo_cordobas: cierrePayload.efectivo_cordobas,
+            efectivo_dolares: cierrePayload.efectivo_dolares,
+            transferencias_cordobas: cierrePayload.transferencias_cordobas,
+            tarjetas_cordobas: cierrePayload.tarjetas_cordobas,
+            observacion: cierrePayload.observacion,
+            modo: cierrePayload.modo
+          });
+          if (error) throw error;
+          enviado = true;
+        } catch (_) {}
+      }
+
+      if (!enviado) {
+        const cierres = leerLocal(STORAGE_CIERRES);
+        cierres.push({ ...cierrePayload, _local: true });
+        guardarLocal(STORAGE_CIERRES, cierres);
+      }
 
       ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
         .forEach((id) => { document.getElementById(id).value = ""; });
       cajaEstado.abierta = false;
       document.getElementById("cierrePanel").classList.add("hidden");
       actualizarEstadoCajaUI();
-      status.textContent = "Cierre enviado. Caja cerrada.";
+      status.textContent = enviado ? "Cierre enviado a Supabase. Caja cerrada." : "Cierre guardado en respaldo local. Caja cerrada.";
     };
+
+    async function sincronizarPendientes() {
+      const status = document.getElementById("posStatus");
+      if (!sb) { status.textContent = "Configura Supabase para sincronizar."; return; }
+
+      const factLocal = leerLocal(STORAGE_FACTURAS).filter((f) => f._local);
+      const cierreLocal = leerLocal(STORAGE_CIERRES).filter((c) => c._local);
+      let subidas = 0;
+
+      if (factLocal.length) {
+        const rows = factLocal.map(({ id, _local, fecha, ...rest }) => rest);
+        const { error } = await sb.from("facturas").insert(rows);
+        if (!error) {
+          guardarLocal(STORAGE_FACTURAS, []);
+          subidas += rows.length;
+        }
+      }
+
+      if (cierreLocal.length) {
+        const rows = cierreLocal.map(({ _local, fecha, ...rest }) => rest);
+        const { error } = await sb.from("cierres_caja").insert(rows);
+        if (!error) {
+          guardarLocal(STORAGE_CIERRES, []);
+          subidas += rows.length;
+        }
+      }
+
+      status.textContent = subidas ? `Sincronizados ${subidas} registro(s) pendientes.` : "No hay pendientes por sincronizar.";
+      actualizarEstadoCajaUI();
+      await loadInvoices();
+    }
+
+    document.getElementById("syncLocalBtn").onclick = sincronizarPendientes;
 
     async function cargarCatalogoDesdeSupabase() {
       if (!sb) return;
-      const { data, error } = await sb
-        .from("productos")
-        .select("id, sku, nombre, unidad_medida, precio_base")
-        .order("id", { ascending: true });
+      try {
+        const { data, error } = await sb
+          .from("productos")
+          .select("id, sku, nombre, unidad_medida, precio_base")
+          .order("id", { ascending: true });
+        if (error || !data?.length) return;
 
-      if (error || !data?.length) return;
-
-      const chileMap = new Map();
-      const cremaMap = new Map();
-
-      for (const row of data) {
-        const sku = (row.sku || "").toUpperCase();
-        const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
-        const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
-        const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
-
-        if (!targetMap.has(baseNombre)) targetMap.set(baseNombre, { nombre: baseNombre, variantes: [] });
-        targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
-      }
-
-      if (chileMap.size) CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
-      if (cremaMap.size) CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
-      renderTabs();
-      renderProducts();
+        const chileMap = new Map();
+        const cremaMap = new Map();
+        for (const row of data) {
+          const sku = (row.sku || "").toUpperCase();
+          const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
+          const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
+          const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
+          if (!targetMap.has(baseNombre)) targetMap.set(baseNombre, { nombre: baseNombre, variantes: [] });
+          targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
+        }
+        if (chileMap.size) CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
+        if (cremaMap.size) CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
+        renderTabs();
+        renderProducts();
+      } catch (_) {}
     }
 
     async function loadInvoices() {
       const body = document.getElementById("invoicesBody");
-      if (!sb) { body.innerHTML = `<tr><td colspan="7" class="muted">Configura Supabase para ver facturas.</td></tr>`; return; }
+      const locales = leerLocal(STORAGE_FACTURAS);
+      let remotas = [];
 
-      const { data, error } = await sb
-        .from("facturas")
-        .select("id, correlativo, caja, cajero, pago, total, vuelto, estado")
-        .order("id", { ascending: false })
-        .limit(25);
+      if (sb) {
+        try {
+          const { data, error } = await sb
+            .from("facturas")
+            .select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at")
+            .order("id", { ascending: false })
+            .limit(25);
+          if (!error && Array.isArray(data)) remotas = data;
+        } catch (_) {}
+      }
 
-      if (error) { body.innerHTML = `<tr><td colspan="7" class="muted">${error.message}</td></tr>`; return; }
-      if (!data.length) { body.innerHTML = `<tr><td colspan="7" class="muted">Sin facturas.</td></tr>`; return; }
+      facturasCache = [...locales, ...remotas];
+      if (!facturasCache.length) {
+        body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas registradas aún.</td></tr>`;
+        return;
+      }
 
-      body.innerHTML = data.map((f) => `
+      body.innerHTML = facturasCache.map((f) => `
         <tr>
-          <td>${f.correlativo ?? f.id}</td>
+          <td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td>
           <td>${f.caja ?? "-"}</td>
           <td>${f.cajero ?? "-"}</td>
           <td>${f.pago ?? "-"}</td>
           <td>${Number(f.total || 0).toFixed(2)}</td>
           <td>${Number(f.vuelto || 0).toFixed(2)}</td>
           <td>${f.estado ?? "emitida"}</td>
+          <td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td>
         </tr>
       `).join("");
     }
@@ -823,18 +994,12 @@
 
     async function loadVoidInvoices() {
       const body = document.getElementById("voidInvoicesBody");
-      if (!sb) { body.innerHTML = `<tr><td colspan="6" class="muted">Configura Supabase.</td></tr>`; return; }
-
-      const { data, error } = await sb
-        .from("facturas")
-        .select("id, correlativo, caja, cajero, total, estado")
-        .order("id", { ascending: false })
-        .limit(30);
-
-      if (error) { body.innerHTML = `<tr><td colspan="6" class="muted">${error.message}</td></tr>`; return; }
-      if (!data.length) { body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`; return; }
-
-      body.innerHTML = data.map((f) => `
+      if (!facturasCache.length) await loadInvoices();
+      if (!facturasCache.length) {
+        body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`;
+        return;
+      }
+      body.innerHTML = facturasCache.slice(0, 30).map((f) => `
         <tr>
           <td>${f.correlativo ?? f.id}</td>
           <td>${f.caja ?? "-"}</td>
@@ -844,31 +1009,44 @@
           <td>
             ${f.estado === "anulada"
               ? `<span class="muted">Anulada</span>`
-              : `<button type="button" class="btn-red" onclick="ejecutarAnulacion(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
+              : `<button type="button" class="btn-red" onclick="ejecutarAnulacion('${f.id}', '${f.correlativo ?? f.id}')">Anular</button>`}
           </td>
         </tr>
       `).join("");
     }
 
     window.ejecutarAnulacion = async (id, correlativo) => {
-      if (!sb || !anulacionAutorizada) return;
+      if (!anulacionAutorizada) return;
       const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación";
+
+      if (String(id).startsWith("LOC-")) {
+        const locales = leerLocal(STORAGE_FACTURAS).map((f) =>
+          String(f.id) === String(id) ? { ...f, estado: "anulada", anulada_por: anulacionAutorizada.nombre, motivo_anulacion: motivo } : f
+        );
+        guardarLocal(STORAGE_FACTURAS, locales);
+        document.getElementById("voidActionStatus").textContent = `Factura ${correlativo} anulada (local).`;
+        await loadInvoices();
+        await loadVoidInvoices();
+        return;
+      }
+
+      if (!sb) {
+        document.getElementById("voidActionStatus").textContent = "Configura Supabase para anular facturas remotas.";
+        return;
+      }
+
       const { error } = await sb
         .from("facturas")
-        .update({
-          estado: "anulada",
-          anulada_por: anulacionAutorizada.nombre,
-          motivo_anulacion: motivo
-        })
-        .eq("id", id);
+        .update({ estado: "anulada", anulada_por: anulacionAutorizada.nombre, motivo_anulacion: motivo })
+        .eq("id", Number(id));
 
       if (error) {
         document.getElementById("voidActionStatus").textContent = `Error: ${error.message}`;
         return;
       }
       document.getElementById("voidActionStatus").textContent = `Factura ${correlativo} anulada.`;
-      await loadVoidInvoices();
       await loadInvoices();
+      await loadVoidInvoices();
     };
 
     document.getElementById("refreshVoidInvoicesBtn").onclick = loadVoidInvoices;
@@ -877,7 +1055,11 @@
     sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
     sdkScript.onload = () => {
       inicializarSupabase();
-      if (sesion) actualizarEstadoCajaUI();
+      if (sesion) {
+        actualizarEstadoCajaUI();
+        loadInvoices();
+        cargarCatalogoDesdeSupabase();
+      }
     };
     document.body.appendChild(sdkScript);
 
