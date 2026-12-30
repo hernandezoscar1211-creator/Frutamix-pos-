@@ -14,7 +14,7 @@
     button.warn { background: #b45309; }
     button.del { background: #7f1d1d; padding: 8px 10px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    select, input, textarea { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
+    select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
     .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
     .badge-open { background: #14532d; color: #86efac; }
     .badge-closed { background: #450a0a; color: #fca5a5; }
@@ -41,8 +41,16 @@
     .table-wrap { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-card { background: #fff; color: #111; width: 100%; max-width: 460px; border-radius: 10px; padding: 18px; }
+    .modal-card pre { background: #f3f4f6; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; margin: 10px 0; }
     #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
     .hidden { display: none; }
+    @media print {
+      body > :not(#zModal) { display: none !important; }
+      #zModal { position: static; background: none; padding: 0; }
+      .no-print { display: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -60,7 +68,7 @@
   <div id="posView" class="hidden">
     <div class="row" style="justify-content:space-between;">
       <div class="row" style="margin:0;">
-        <h1 style="margin:0;">Frutamix#1 — Caja # 1 (Turno 2)</h1>
+        <h1 style="margin:0;">Frutamix#1 — Caja #1</h1>
         <span id="shiftBadge" class="badge badge-closed">CERRADO</span>
       </div>
       <div class="row" style="margin:0;">
@@ -72,17 +80,20 @@
     <div class="steps">
       <button id="tabStep1" type="button" class="step-btn active"><strong>Paso 1 · Abrir</strong><br><small>Fondo inicial y apertura</small></button>
       <button id="tabStep2" type="button" class="step-btn"><strong>Paso 2 · Operar / Arqueo</strong><br><small>Ventas, cobros y conteo</small></button>
-      <button id="tabStep3" type="button" class="step-btn"><strong>Paso 3 · Cerrar</strong><br><small>Diferencia y bloqueo</small></button>
+      <button id="tabStep3" type="button" class="step-btn"><strong>Paso 3 · Cerrar</strong><br><small>Diferencia y Reporte Z</small></button>
     </div>
 
     <div class="row">
       <button id="btnReload" type="button" class="sec">Actualizar facturas</button>
       <button id="btnTest" type="button">Nueva factura prueba (100)</button>
       <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
+      <select id="scopeFilter">
+        <option value="mine">Solo mi usuario</option>
+        <option value="all">Todos en caja</option>
+      </select>
     </div>
     <div id="msg"></div>
 
-    <!-- PASO 1: APERTURA -->
     <div id="step1Panel" class="panel">
       <h2>Paso 1 — Apertura de turno</h2>
       <div class="row">
@@ -93,15 +104,14 @@
       <small id="openInfo" style="color:#aaa;">Sin apertura registrada en este turno.</small>
     </div>
 
-    <!-- PASO 2: OPERAR Y ARQUEO -->
     <div id="step2Panel" class="panel hidden">
       <h2>Paso 2 — Operación y arqueo en vivo</h2>
       <div class="row">
         <span>Fondo inicial: <strong><span id="sumOpening">0.00</span> C$</strong></span>
         <span>Ventas emitidas: <strong><span id="sumSales">0.00</span> C$</strong></span>
-        <span>Esperado en caja: <strong><span id="sumExpected">0.00</span> C$</strong></span>
+        <span>Anuladas: <strong><span id="sumVoid">0.00</span> C$</strong></span>
+        <span>Esperado: <strong><span id="sumExpected">0.00</span> C$</strong></span>
       </div>
-
       <h3>Conteo físico (Arqueo)</h3>
       <div class="row">
         <label>Efectivo C$: <input id="closeCashNio" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
@@ -110,14 +120,13 @@
       </div>
       <div class="row" style="margin-bottom:0;">
         <span>Total contado: <strong><span id="sumCounted">0.00</span> C$</strong></span>
-        <span>Balance arqueo: <strong id="sumDiff">0.00 C$</strong></span>
+        <span>Balance: <strong id="sumDiff">0.00 C$</strong></span>
         <button id="btnGoStep3" type="button" class="warn">Ir a Paso 3 (Cerrar)</button>
       </div>
     </div>
 
-    <!-- PASO 3: CIERRE -->
     <div id="step3Panel" class="panel hidden">
-      <h2>Paso 3 — Cierre definitivo de turno</h2>
+      <h2>Paso 3 — Cierre definitivo y Reporte Z</h2>
       <div class="row">
         <span>Esperado: <strong><span id="closeExpected">0.00</span> C$</strong></span>
         <span>Contado: <strong><span id="closeCounted">0.00</span> C$</strong></span>
@@ -125,7 +134,7 @@
       </div>
       <div class="row">
         <input id="closeNote" type="text" placeholder="Observación de cierre (opcional)" style="flex:1; min-width:220px;" />
-        <button id="btnCloseShift" type="button" class="warn">Confirmar y cerrar turno</button>
+        <button id="btnCloseShift" type="button" class="warn">Confirmar cierre</button>
       </div>
     </div>
 
@@ -141,14 +150,11 @@
           <strong>Métodos de pago (hasta 3):</strong>
           <button id="btnAddPay" type="button" class="sec">+ Agregar método</button>
         </div>
-
         <div id="payLines"></div>
-
         <div class="row" style="justify-content:space-between; margin-top:8px; margin-bottom:4px;">
           <span>Total factura: <strong><span id="totalC">0.00</span> C$ / <span id="totalUsd">0.00</span> $</strong></span>
           <span>Cubierto: <strong><span id="paidC">0.00</span> C$</strong></span>
         </div>
-
         <div class="row" style="justify-content:space-between; margin-bottom:0;">
           <span id="balanceLabel">Estado: <strong>0.00 C$</strong></span>
           <small id="cashlessNote" style="color:#aaa;"></small>
@@ -164,17 +170,29 @@
       </div>
     </div>
 
-    <h2>Facturas del turno</h2>
+    <h2>Facturas</h2>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th>
-            <th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
+            <th>ID</th><th>Correlativo</th><th>Usuario</th><th>Pago</th>
+            <th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
           </tr>
         </thead>
         <tbody id="invoicesBody"></tbody>
       </table>
+    </div>
+  </div>
+
+  <div id="zModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;">Reporte Z — Frutamix#1</h3>
+      <pre id="zText"></pre>
+      <div id="zMailStatus" style="font-size:13px; margin-bottom:10px;"></div>
+      <div class="row no-print" style="margin:0; justify-content:flex-end;">
+        <button type="button" class="sec" id="btnPrintZ">Guardar PDF / Imprimir</button>
+        <button type="button" id="btnCloseZ">Listo</button>
+      </div>
     </div>
   </div>
 
@@ -183,38 +201,33 @@
 
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
+    const REPORT_Z_ENDPOINT = '';
+    const REPORT_Z_EMAIL = 'Hernandezoscar1211@gmail.com';
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2, turno_id: 2 };
+    const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2 };
 
     const normalizeText = (v = '') =>
-      String(v)
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/\s+/g, ' ')
-        .trim();
+      String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
     const LOCAL_USERS = [
-      { name: 'Oscar', key: 'oscar', pin: '2212', role: 'vendedor', canAnnul: true },
-      { name: 'María', key: 'maria', pin: '1211', role: 'vendedor', canAnnul: true }
+      { id: 2, name: 'Oscar', key: 'oscar', pin: '2212', role: 'vendedor', canAnnul: true },
+      { id: 3, name: 'María', key: 'maria', pin: '1211', role: 'vendedor', canAnnul: true }
     ];
 
     const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta', 'QR / Billetera', 'Mixto'];
     let currentSession = null;
     let activeShift = null;
     let shiftSalesC = 0;
+    let shiftVoidC = 0;
     let products = [];
     const cart = new Map();
     let payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
 
     const $msg = document.getElementById('msg');
     const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
-
-    const getRate = () => {
-      const r = Number(document.getElementById('fxRate').value);
-      return r > 0 ? r : 36.6;
-    };
+    const getRate = () => Math.max(1, Number(document.getElementById('fxRate').value || 36.6));
+    const isShiftOpen = () => Boolean(activeShift && activeShift.estado === 'abierto');
 
     function setStep(step) {
       [1, 2, 3].forEach(n => {
@@ -223,13 +236,9 @@
       });
     }
 
-    function isShiftOpen() {
-      return Boolean(activeShift && activeShift.estado === 'abierto');
-    }
-
     function formatDiffText(diff) {
       if (Math.abs(diff) < 0.01) return { text: '0.00 C$ (Cuadrado)', cls: 'status-ok' };
-      if (diff > 0) return { text: `Vuelto / Sobrante: +${diff.toFixed(2)} C$`, cls: 'status-ok' };
+      if (diff > 0) return { text: `Sobrante: +${diff.toFixed(2)} C$`, cls: 'status-ok' };
       return { text: `Faltante: ${diff.toFixed(2)} C$`, cls: 'status-err' };
     }
 
@@ -244,18 +253,18 @@
       document.getElementById('btnCharge').disabled = !open;
       document.getElementById('btnTest').disabled = !open;
 
-      const opening = Number(activeShift?.fondo_inicial_cordobas ?? document.getElementById('openingCash').value ?? 0);
+      const opening = Number(activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas ?? document.getElementById('openingCash').value ?? 0);
       const expected = opening + shiftSalesC;
-      const rate = getRate();
       const counted =
         Number(document.getElementById('closeCashNio').value || 0) +
-        Number(document.getElementById('closeCashUsd').value || 0) * rate +
+        Number(document.getElementById('closeCashUsd').value || 0) * getRate() +
         Number(document.getElementById('closeDigital').value || 0);
       const diff = counted - expected;
       const diffFmt = formatDiffText(diff);
 
       document.getElementById('sumOpening').textContent = opening.toFixed(2);
       document.getElementById('sumSales').textContent = shiftSalesC.toFixed(2);
+      document.getElementById('sumVoid').textContent = shiftVoidC.toFixed(2);
       document.getElementById('sumExpected').textContent = expected.toFixed(2);
       document.getElementById('sumCounted').textContent = counted.toFixed(2);
 
@@ -270,29 +279,24 @@
       closeDiffEl.className = diffFmt.cls;
 
       document.getElementById('openInfo').textContent = activeShift
-        ? `Último registro #${activeShift.id} · Estado: ${activeShift.estado} · Fondo: ${Number(activeShift.fondo_inicial_cordobas || 0).toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
+        ? `Último turno #${activeShift.id} · ${activeShift.estado} · Fondo: ${opening.toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
         : 'Sin apertura registrada en este turno.';
     }
 
     async function loadShift() {
-      const { data, error } = await supabase
-        .from('turnos_caja')
-        .select('*')
-        .eq('turno_id', CTX.turno_id)
-        .order('id', { ascending: false })
-        .limit(1);
-
+      let q = supabase.from('turnos_caja').select('*').eq('caja_id', CTX.caja_id).order('id', { ascending: false }).limit(1);
+      if (document.getElementById('scopeFilter').value === 'mine' && currentSession) {
+        q = q.eq('usuario_id', currentSession.id);
+      }
+      const { data, error } = await q;
       if (error) {
-        setMsg('Aviso turnos_caja: ' + error.message, true);
         activeShift = null;
         updateShiftUI();
-        return;
+        return setMsg('Aviso turnos_caja: ' + error.message, true);
       }
-
       activeShift = data?.[0] || null;
-      if (activeShift?.fondo_inicial_cordobas != null) {
-        document.getElementById('openingCash').value = Number(activeShift.fondo_inicial_cordobas).toFixed(2);
-      }
+      const fondo = activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas;
+      if (fondo != null) document.getElementById('openingCash').value = Number(fondo).toFixed(2);
       updateShiftUI();
       if (isShiftOpen()) setStep(2);
     }
@@ -301,24 +305,21 @@
       const fondo = Number(document.getElementById('openingCash').value || 0);
       if (fondo < 0) return setMsg('El fondo inicial no puede ser negativo.', true);
 
-      const { data, error } = await supabase
-        .from('turnos_caja')
-        .insert({
-          sucursal_id: CTX.sucursal_id,
-          caja_id: CTX.caja_id,
-          turno_id: CTX.turno_id,
-          estado: 'abierto',
-          fondo_inicial_cordobas: fondo,
-          usuario_apertura: currentSession?.name || 'Oscar'
-        })
-        .select()
-        .single();
+      const { data, error } = await supabase.from('turnos_caja').insert({
+        sucursal_id: CTX.sucursal_id,
+        caja_id: CTX.caja_id,
+        usuario_id: currentSession.id,
+        estado: 'abierto',
+        fondo_inicial_cordobas: fondo,
+        apertura_cordobas: fondo,
+        usuario_apertura: currentSession.name
+      }).select().single();
 
       if (error) return setMsg('Error al abrir turno: ' + error.message, true);
       activeShift = data;
       updateShiftUI();
       setStep(2);
-      setMsg(`Paso 1 listo: turno #${data.id} abierto con fondo inicial de ${fondo.toFixed(2)} C$.`);
+      setMsg(`Turno #${data.id} abierto para ${currentSession.name}.`);
     }
 
     async function closeShift() {
@@ -327,33 +328,78 @@
       const cashNio = Number(document.getElementById('closeCashNio').value || 0);
       const cashUsd = Number(document.getElementById('closeCashUsd').value || 0);
       const digital = Number(document.getElementById('closeDigital').value || 0);
-      const opening = Number(activeShift.fondo_inicial_cordobas || 0);
+      const opening = Number(activeShift.fondo_inicial_cordobas ?? activeShift.apertura_cordobas ?? 0);
       const expected = opening + shiftSalesC;
       const counted = cashNio + (cashUsd * rate) + digital;
       const diff = Number((counted - expected).toFixed(2));
-      const note = document.getElementById('closeNote').value.trim();
+      const note = document.getElementById('closeNote').value.trim() || 'Cierre normal de turno';
 
-      const { data, error } = await supabase
-        .from('turnos_caja')
-        .update({
-          estado: 'cerrado',
-          efectivo_cierre_cordobas: cashNio,
-          efectivo_cierre_dolares: cashUsd,
-          digital_cierre_cordobas: digital,
-          total_esperado_cordobas: expected,
-          diferencia_cordobas: diff,
-          observacion_cierre: note || 'Cierre normal de turno',
-          usuario_cierre: currentSession?.name || 'Oscar',
-          cerrado_en: new Date().toISOString()
-        })
-        .eq('id', activeShift.id)
-        .select()
-        .single();
+      const { data, error } = await supabase.from('turnos_caja').update({
+        estado: 'cerrado',
+        efectivo_cierre_cordobas: cashNio,
+        efectivo_cierre_dolares: cashUsd,
+        digital_cierre_cordobas: digital,
+        total_esperado_cordobas: expected,
+        diferencia_cordobas: diff,
+        observacion_cierre: note,
+        usuario_cierre: currentSession.name,
+        cerrado_en: new Date().toISOString()
+      }).eq('id', activeShift.id).select().single();
 
       if (error) return setMsg('Error al cerrar turno: ' + error.message, true);
       activeShift = data;
       updateShiftUI();
-      setMsg(`Paso 3 listo: turno #${data.id} cerrado. ${formatDiffText(diff).text}`);
+
+      const fecha = new Date().toLocaleString('es-NI');
+      const report = {
+        negocio: 'Frutamix#1',
+        turno_id: data.id,
+        usuario: currentSession.name,
+        fecha_cierre: fecha,
+        fondo_inicial_cordobas: opening,
+        ventas_emitidas_cordobas: shiftSalesC,
+        ventas_anuladas_cordobas: shiftVoidC,
+        efectivo_cierre_cordobas: cashNio,
+        efectivo_cierre_dolares: cashUsd,
+        digital_cierre_cordobas: digital,
+        total_esperado_cordobas: expected,
+        total_contado_cordobas: counted,
+        diferencia_cordobas: diff,
+        observacion: note
+      };
+
+      document.getElementById('zText').textContent =
+`Turno: #${data.id} | Cajero: ${currentSession.name}
+Fecha: ${fecha}
+Fondo inicial:   ${opening.toFixed(2)} C$
+Ventas emitidas: ${shiftSalesC.toFixed(2)} C$
+Anulaciones:     ${shiftVoidC.toFixed(2)} C$
+Esperado:        ${expected.toFixed(2)} C$
+Efectivo C$:     ${cashNio.toFixed(2)} C$
+Efectivo USD:    ${cashUsd.toFixed(2)} $
+Digital C$:      ${digital.toFixed(2)} C$
+Contado total:   ${counted.toFixed(2)} C$
+Diferencia:      ${diff >= 0 ? '+' : ''}${diff.toFixed(2)} C$
+Obs: ${note}`;
+
+      const mailEl = document.getElementById('zMailStatus');
+      if (REPORT_Z_ENDPOINT) {
+        mailEl.textContent = `Enviando Reporte Z a ${REPORT_Z_EMAIL}...`;
+        try {
+          const res = await fetch(REPORT_Z_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to: REPORT_Z_EMAIL, report })
+          });
+          mailEl.textContent = res.ok ? `Enviado a ${REPORT_Z_EMAIL}.` : `Error ${res.status} al enviar. Usa Guardar PDF.`;
+        } catch {
+          mailEl.textContent = `Sin red para envío automático. Guarda PDF y envíalo a ${REPORT_Z_EMAIL}.`;
+        }
+      } else {
+        mailEl.textContent = `Correo automático no configurado. Guarda PDF y envíalo a ${REPORT_Z_EMAIL}.`;
+      }
+      document.getElementById('zModal').classList.remove('hidden');
+      setMsg(`Cierre #${data.id} confirmado.`);
     }
 
     function getTotal() {
@@ -362,9 +408,7 @@
       return sum;
     }
 
-    function isCardOrTransfer(method) {
-      return method === 'Tarjeta' || method === 'Transferencia';
-    }
+    const isCardOrTransfer = (m) => m === 'Tarjeta' || m === 'Transferencia';
 
     function renderPayLines() {
       const el = document.getElementById('payLines');
@@ -384,22 +428,15 @@
 
       el.querySelectorAll('select, input').forEach(ctrl => {
         const handler = () => {
-          const i = Number(ctrl.dataset.idx);
-          const f = ctrl.dataset.field;
-          payLines[i][f] = ctrl.value;
+          payLines[Number(ctrl.dataset.idx)][ctrl.dataset.field] = ctrl.value;
           calcPayment();
         };
         ctrl.addEventListener('input', handler);
         ctrl.addEventListener('change', handler);
       });
-
       el.querySelectorAll('[data-rem]').forEach(btn => {
-        btn.onclick = () => {
-          payLines.splice(Number(btn.dataset.rem), 1);
-          renderPayLines();
-        };
+        btn.onclick = () => { payLines.splice(Number(btn.dataset.rem), 1); renderPayLines(); };
       });
-
       document.getElementById('btnAddPay').disabled = payLines.length >= 3;
       calcPayment();
     }
@@ -408,10 +445,8 @@
       const totalC = getTotal();
       const rate = getRate();
       const totalUsd = Number((totalC / rate).toFixed(2));
-
       const hasAnyAmount = payLines.some(l => String(l.amount).trim() !== '' && Number(l.amount) > 0);
       const allCardOrTransfer = payLines.every(l => isCardOrTransfer(l.method));
-
       let paidC = 0;
       const normalized = payLines.map(l => {
         const raw = Number(l.amount || 0);
@@ -419,7 +454,6 @@
         paidC += inC;
         return { method: l.method, currency: l.currency, amount: raw, amount_cordobas: Number(inC.toFixed(2)) };
       });
-
       const effectivePaidC = (!hasAnyAmount && allCardOrTransfer && totalC > 0) ? totalC : paidC;
       const diff = effectivePaidC - totalC;
       const faltanteC = diff < -0.009 ? Math.abs(diff) : 0;
@@ -433,21 +467,9 @@
 
       const balEl = document.getElementById('balanceLabel');
       const noteEl = document.getElementById('cashlessNote');
-
-      if (totalC <= 0) {
-        balEl.className = '';
-        balEl.innerHTML = 'Estado: <strong>0.00 C$</strong>';
-        noteEl.textContent = '';
-      } else if (faltanteC > 0) {
-        balEl.className = 'status-err';
-        balEl.textContent = `Faltante: ${faltanteC.toFixed(2)} C$`;
-        noteEl.textContent = '';
-      } else {
-        balEl.className = 'status-ok';
-        balEl.textContent = `Vuelto: ${vueltoC.toFixed(2)} C$`;
-        noteEl.textContent = (!hasAnyAmount && allCardOrTransfer) ? 'Monto exacto por Tarjeta/Transferencia' : '';
-      }
-
+      if (totalC <= 0) { balEl.className = ''; balEl.innerHTML = 'Estado: <strong>0.00 C$</strong>'; noteEl.textContent = ''; }
+      else if (faltanteC > 0) { balEl.className = 'status-err'; balEl.textContent = `Faltante: ${faltanteC.toFixed(2)} C$`; noteEl.textContent = ''; }
+      else { balEl.className = 'status-ok'; balEl.textContent = `Vuelto: ${vueltoC.toFixed(2)} C$`; noteEl.textContent = (!hasAnyAmount && allCardOrTransfer) ? 'Monto exacto por Tarjeta/Transferencia' : ''; }
       return { totalC, totalUsd, rate, effectivePaidC, faltanteC, vueltoC, hasAnyAmount, allCardOrTransfer, normalized };
     }
 
@@ -461,9 +483,7 @@
           <button type="button" style="margin-top:8px;width:100%" data-add="${p.id}">+ Agregar</button>
         </div>
       `).join('');
-      el.querySelectorAll('[data-add]').forEach(btn => {
-        btn.onclick = () => addToCart(Number(btn.dataset.add));
-      });
+      el.querySelectorAll('[data-add]').forEach(btn => { btn.onclick = () => addToCart(Number(btn.dataset.add)); });
     }
 
     function addToCart(id) {
@@ -475,44 +495,25 @@
       renderCart();
     }
 
-    function changeQty(id, delta) {
-      const item = cart.get(id);
-      if (!item) return;
-      item.qty += delta;
-      if (item.qty <= 0) cart.delete(id);
-      renderCart();
-    }
-
     function renderCart() {
       const el = document.getElementById('cartItems');
-      if (!cart.size) {
-        el.textContent = 'Sin productos agregados.';
-        calcPayment();
-        return;
-      }
+      if (!cart.size) { el.textContent = 'Sin productos agregados.'; calcPayment(); return; }
       el.innerHTML = [...cart.values()].map(({ prod, qty }) => `
         <div class="cart-item">
-          <div>
-            <strong>${prod.nombre}</strong><br>
-            <small>${qty} × ${Number(prod.precio_cordobas).toFixed(2)} C$</small>
-          </div>
+          <div><strong>${prod.nombre}</strong><br><small>${qty} × ${Number(prod.precio_cordobas).toFixed(2)} C$</small></div>
           <div class="row" style="margin:0;">
             <button type="button" class="sec" data-dec="${prod.id}">-</button>
             <button type="button" class="sec" data-inc="${prod.id}">+</button>
           </div>
         </div>
       `).join('');
-      el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => changeQty(Number(b.dataset.dec), -1));
-      el.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => changeQty(Number(b.dataset.inc), 1));
+      el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const id = Number(b.dataset.dec); const it = cart.get(id); if (it) { it.qty -= 1; if (it.qty <= 0) cart.delete(id); renderCart(); } });
+      el.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => addToCart(Number(b.dataset.inc)));
       calcPayment();
     }
 
     async function loadProducts() {
-      const { data, error } = await supabase
-        .from('productos')
-        .select('id, sku, nombre, precio_cordobas')
-        .eq('activo', true)
-        .order('id');
+      const { data, error } = await supabase.from('productos').select('id, sku, nombre, precio_cordobas').eq('activo', true).order('id');
       if (error) return setMsg('Error catálogo: ' + error.message, true);
       products = data || [];
       renderCatalog();
@@ -520,30 +521,21 @@
 
     async function createInvoice(totalOverride = null) {
       if (!isShiftOpen()) return setMsg('Abre el turno en el Paso 1 antes de facturar.', true);
-
       const calc = calcPayment();
       const total = totalOverride ?? calc.totalC;
-
       if (totalOverride === null) {
         if (total <= 0) return setMsg('Agrega al menos un producto.', true);
-        if (!calc.hasAnyAmount && !calc.allCardOrTransfer) {
-          return setMsg('Ingresa el monto recibido (solo Tarjeta o Transferencia permiten omitirlo).', true);
-        }
-        if (calc.faltanteC > 0) {
-          return setMsg(`Faltan ${calc.faltanteC.toFixed(2)} C$ para completar la factura.`, true);
-        }
+        if (!calc.hasAnyAmount && !calc.allCardOrTransfer) return setMsg('Ingresa el monto recibido.', true);
+        if (calc.faltanteC > 0) return setMsg(`Faltan ${calc.faltanteC.toFixed(2)} C$.`, true);
       }
-
-      const totalDolares = Number((total / calc.rate).toFixed(2));
       const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
       const methodsUsed = [...new Set(calc.normalized.map(l => l.method))];
-      const metodoPago = methodsUsed.length > 1 ? 'Mixto' : methodsUsed[0];
-
       const payload = {
         ...CTX,
+        turno_id: activeShift.id,
         numero_correlativo: correlativo,
         correlativo,
-        metodo_pago: metodoPago,
+        metodo_pago: methodsUsed.length > 1 ? 'Mixto' : methodsUsed[0],
         detalle_pagos: calc.normalized,
         moneda: calc.normalized[0]?.currency || 'NIO',
         tasa_cambio: calc.rate,
@@ -552,81 +544,54 @@
         faltante_cordobas: 0,
         total,
         total_cordobas: total,
-        total_dolares: totalDolares,
-        usuario_login: currentSession?.name || 'Oscar',
+        total_dolares: Number((total / calc.rate).toFixed(2)),
+        usuario_login: currentSession.name,
         estado: 'emitida'
       };
-
       const { error } = await supabase.from('facturas').insert(payload).select();
-      if (error) {
-        console.error(error);
-        return setMsg('Error al facturar: ' + error.message, true);
-      }
-
+      if (error) return setMsg('Error al facturar: ' + error.message, true);
       cart.clear();
       payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
       renderPayLines();
       renderCart();
-      setMsg(`Creada ${correlativo} (${methodsUsed.join(' + ')}) · Vuelto: ${payload.vuelto_cordobas.toFixed(2)} C$`);
+      setMsg(`Creada ${correlativo} para ${currentSession.name}.`);
       await loadInvoices();
     }
 
     async function loadInvoices() {
-      const { data, error } = await supabase
-        .from('facturas')
-        .select('id, numero_correlativo, correlativo, metodo_pago, detalle_pagos, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado')
-        .eq('turno_id', CTX.turno_id)
+      let q = supabase.from('facturas')
+        .select('id, numero_correlativo, correlativo, usuario_login, metodo_pago, detalle_pagos, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado')
+        .eq('caja_id', CTX.caja_id)
         .order('id', { ascending: false });
+      if (document.getElementById('scopeFilter').value === 'mine' && currentSession) {
+        q = q.eq('usuario_login', currentSession.name);
+      }
+      const { data, error } = await q;
       if (error) return setMsg('Error facturas: ' + error.message, true);
-
       const rows = data || [];
-      shiftSalesC = rows
-        .filter(f => f.estado === 'emitida')
-        .reduce((acc, f) => acc + Number(f.total_cordobas ?? f.total ?? 0), 0);
+      shiftSalesC = rows.filter(f => f.estado === 'emitida').reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
+      shiftVoidC = rows.filter(f => f.estado === 'anulada').reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
       updateShiftUI();
 
-      const rate = getRate();
       const canAnnul = Boolean(currentSession?.canAnnul);
       const body = document.getElementById('invoicesBody');
       body.innerHTML = rows.map(f => {
         const corr = f.numero_correlativo || f.correlativo || '-';
         const montoC = Number(f.total_cordobas ?? f.total ?? 0);
-        const fRate = Number(f.tasa_cambio || rate);
-        const montoUsd = Number(f.total_dolares ?? (montoC / fRate));
-        const vuelto = Number(f.vuelto_cordobas ?? 0).toFixed(2);
         const pagoTxt = Array.isArray(f.detalle_pagos) && f.detalle_pagos.length > 1
           ? f.detalle_pagos.map(d => `${d.method} ${d.amount}`).join(' + ')
           : (f.metodo_pago || '-');
         const actionHtml = f.estado === 'emitida'
           ? (canAnnul ? `<button type="button" class="warn" data-annul="${f.id}">Anular</button>` : 'Sin permiso')
           : '-';
-        return `
-          <tr>
-            <td>${f.id}</td>
-            <td>${corr}</td>
-            <td>${pagoTxt}</td>
-            <td>${montoC.toFixed(2)}</td>
-            <td>${montoUsd.toFixed(2)}</td>
-            <td>${vuelto}</td>
-            <td>${f.estado}</td>
-            <td>${actionHtml}</td>
-          </tr>
-        `;
+        return `<tr><td>${f.id}</td><td>${corr}</td><td>${f.usuario_login || '-'}</td><td>${pagoTxt}</td><td>${montoC.toFixed(2)}</td><td>${Number(f.vuelto_cordobas ?? 0).toFixed(2)}</td><td>${f.estado}</td><td>${actionHtml}</td></tr>`;
       }).join('');
-
-      body.querySelectorAll('[data-annul]').forEach(btn => {
-        btn.onclick = () => annulInvoice(Number(btn.dataset.annul));
-      });
+      body.querySelectorAll('[data-annul]').forEach(btn => { btn.onclick = () => annulInvoice(Number(btn.dataset.annul)); });
     }
 
     async function annulInvoice(facturaId) {
-      if (!currentSession?.canAnnul) {
-        return setMsg('Tu usuario no tiene permiso para anular facturas.', true);
-      }
-      const codigo = prompt('Código vendedor:', '01');
-      if (!codigo) return;
-      const pin = prompt('PIN / contraseña de confirmación:');
-      if (!pin) return;
+      const codigo = prompt('Código vendedor:', '01'); if (!codigo) return;
+      const pin = prompt('PIN / contraseña de confirmación:'); if (!pin) return;
       const motivo = prompt('Motivo de anulación:', 'Error de digitación') || 'Anulación POS';
       const { error } = await supabase.rpc('anular_factura', {
         p_factura_id: Number(facturaId),
@@ -634,16 +599,14 @@
         p_pin: String(pin).trim(),
         p_motivo: String(motivo).trim()
       });
-      if (error) {
-        console.error(error);
-        return setMsg('Error al anular: ' + error.message + (error.details ? ' · ' + error.details : ''), true);
-      }
-      setMsg('Factura #' + facturaId + ' anulada.');
+      if (error) return setMsg('Error al anular: ' + error.message, true);
+      setMsg(`Factura #${facturaId} anulada.`);
       await loadInvoices();
     }
 
     async function enterPos(session) {
       currentSession = session;
+      CTX.cajero_id = session.id;
       document.getElementById('sessionUser').textContent = `${session.name} (${session.role})`;
       document.getElementById('loginView').classList.add('hidden');
       document.getElementById('posView').classList.remove('hidden');
@@ -657,64 +620,35 @@
     document.getElementById('btnLogin').onclick = async () => {
       const user = normalizeText(document.getElementById('loginUser').value);
       const pass = String(document.getElementById('loginPass').value || '').trim();
-      const loginMsg = document.getElementById('loginMsg');
-      loginMsg.textContent = '';
-
-      if (!user || !pass) {
-        loginMsg.textContent = 'Ingresa usuario y contraseña.';
-        return;
-      }
-
-      const localMatch = LOCAL_USERS.find(u => u.key === user && u.pin === pass);
-      if (localMatch) {
-        await enterPos(localMatch);
-        return;
-      }
-
-      loginMsg.textContent = 'Usuario o contraseña incorrectos.';
+      const match = LOCAL_USERS.find(u => u.key === user && u.pin === pass);
+      if (!match) return (document.getElementById('loginMsg').textContent = 'Usuario o contraseña incorrectos.');
+      await enterPos(match);
     };
-
-    document.getElementById('loginPass').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('btnLogin').click();
-    });
-
+    document.getElementById('loginPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('btnLogin').click(); });
     document.getElementById('btnLogout').onclick = () => {
       currentSession = null;
       document.getElementById('loginPass').value = '';
       document.getElementById('posView').classList.add('hidden');
       document.getElementById('loginView').classList.remove('hidden');
     };
-
+    document.getElementById('scopeFilter').onchange = async () => { await loadShift(); await loadInvoices(); };
     document.getElementById('tabStep1').onclick = () => setStep(1);
     document.getElementById('tabStep2').onclick = () => setStep(2);
     document.getElementById('tabStep3').onclick = () => setStep(3);
     document.getElementById('btnGoStep2').onclick = () => setStep(2);
     document.getElementById('btnGoStep3').onclick = () => setStep(3);
-
     document.getElementById('btnOpenShift').onclick = openShift;
     document.getElementById('btnCloseShift').onclick = closeShift;
+    document.getElementById('btnPrintZ').onclick = () => window.print();
+    document.getElementById('btnCloseZ').onclick = () => document.getElementById('zModal').classList.add('hidden');
     ['openingCash', 'closeCashNio', 'closeCashUsd', 'closeDigital', 'fxRate'].forEach(id => {
       const el = document.getElementById(id);
-      const fn = () => {
-        updateShiftUI();
-        if (id === 'fxRate') { calcPayment(); loadInvoices(); }
-      };
-      el.addEventListener('input', fn);
-      el.addEventListener('change', fn);
+      const fn = () => { updateShiftUI(); if (id === 'fxRate') { calcPayment(); loadInvoices(); } };
+      el.addEventListener('input', fn); el.addEventListener('change', fn);
     });
-
-    document.getElementById('btnAddPay').onclick = () => {
-      if (payLines.length >= 3) return;
-      payLines.push({ method: 'Transferencia', currency: 'NIO', amount: '' });
-      renderPayLines();
-    };
+    document.getElementById('btnAddPay').onclick = () => { if (payLines.length < 3) { payLines.push({ method: 'Transferencia', currency: 'NIO', amount: '' }); renderPayLines(); } };
     document.getElementById('btnReload').onclick = loadInvoices;
-    document.getElementById('btnClear').onclick = () => {
-      cart.clear();
-      payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
-      renderPayLines();
-      renderCart();
-    };
+    document.getElementById('btnClear').onclick = () => { cart.clear(); payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }]; renderPayLines(); renderCart(); };
     document.getElementById('btnTest').onclick = () => createInvoice(100);
     document.getElementById('btnCharge').onclick = () => createInvoice();
   </script>
