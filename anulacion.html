@@ -11,9 +11,9 @@
     .login-box { max-width: 380px; margin: 48px auto; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
     input, select { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; }
-    button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+    button, a.btn { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
     button.warn { background: #b45309; }
-    button.sec { background: #2d3748; }
+    button.sec, a.btn.sec { background: #2d3748; }
     .table-wrap { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
@@ -29,6 +29,7 @@
     <input id="loginUser" type="text" placeholder="Usuario" autocomplete="off" style="width:100%; margin-bottom:10px;" />
     <input id="loginPass" type="password" placeholder="Contraseña / PIN" autocomplete="off" style="width:100%; margin-bottom:10px;" />
     <button id="btnLogin" type="button" style="width:100%">Entrar a Anulación</button>
+    <div style="margin-top:10px; text-align:center;"><a class="btn sec" href="index.html">Volver al POS</a></div>
     <div id="loginMsg" style="color:#f87171; margin-top:10px;"></div>
   </div>
 
@@ -38,6 +39,7 @@
         <h2 style="margin:0;">Anulación de facturas — Frutamix#1</h2>
         <div class="row" style="margin:0;">
           <span id="authUser" style="color:#aaa;"></span>
+          <a class="btn sec" href="index.html">Volver al POS</a>
           <button id="btnLogout" type="button" class="sec">Salir</button>
         </div>
       </div>
