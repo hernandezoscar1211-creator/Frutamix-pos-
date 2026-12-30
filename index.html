@@ -18,9 +18,9 @@
     .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
     .badge-open { background: #14532d; color: #86efac; }
     .badge-closed { background: #450a0a; color: #fca5a5; }
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
     .step-btn { background: #1c1c1c; border: 1px solid #333; color: #ddd; padding: 10px; border-radius: 8px; text-align: left; }
-    .step-btn.active { border-color: #22c55e; background: #132a1c; color: #fff; }
+    .step-btn.active { border-color: #f59e0b; background: #2b1d0c; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
     .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 0; }
     .card small { color: #aaa; display: block; word-break: break-word; }
@@ -36,14 +36,15 @@
     }
     .status-ok { color: #4ade80; font-weight: 700; }
     .status-err { color: #f87171; font-weight: 700; }
+    .muted { color: #a3a3a3; font-style: italic; }
     .login-box { max-width: 380px; margin: 48px auto; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 20px; }
     .login-box input { width: 100%; margin-bottom: 10px; }
     .table-wrap { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-    .modal-card { background: #fff; color: #111; width: 100%; max-width: 460px; border-radius: 10px; padding: 18px; }
-    .modal-card pre { background: #f3f4f6; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; margin: 10px 0; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-card { background: #fff; color: #111; width: 100%; max-width: 480px; border-radius: 10px; padding: 18px; }
+    .modal-card pre { background: #f3f4f6; padding: 12px; border-radius: 6px; font-size: 12.5px; white-space: pre-wrap; margin: 10px 0; }
     #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
     .hidden { display: none; }
     @media print {
@@ -77,12 +78,6 @@
       </div>
     </div>
 
-    <div class="steps">
-      <button id="tabStep1" type="button" class="step-btn active"><strong>Paso 1 · Abrir</strong><br><small>Fondo inicial y apertura</small></button>
-      <button id="tabStep2" type="button" class="step-btn"><strong>Paso 2 · Operar / Arqueo</strong><br><small>Ventas, cobros y conteo</small></button>
-      <button id="tabStep3" type="button" class="step-btn"><strong>Paso 3 · Cerrar</strong><br><small>Diferencia y Reporte Z</small></button>
-    </div>
-
     <div class="row">
       <button id="btnReload" type="button" class="sec">Actualizar facturas</button>
       <button id="btnTest" type="button">Nueva factura prueba (100)</button>
@@ -91,50 +86,88 @@
         <option value="mine">Solo mi usuario</option>
         <option value="all">Todos en caja</option>
       </select>
+      <button id="btnOpenClosePanel" type="button" class="warn">Cierre de caja (3 pasos)</button>
     </div>
     <div id="msg"></div>
 
-    <div id="step1Panel" class="panel">
-      <h2>Paso 1 — Apertura de turno</h2>
+    <!-- APERTURA EN 1 SOLO PASO (cuando la caja está cerrada) -->
+    <div id="openPanel" class="panel">
+      <h2>Apertura de caja (Paso único)</h2>
       <div class="row">
-        <label>Fondo inicial C$: <input id="openingCash" type="number" step="0.01" min="0" value="0" style="width:130px" /></label>
+        <label>Monto de apertura C$: <input id="openingCash" type="number" step="0.01" min="0" value="0" style="width:150px" /></label>
         <button id="btnOpenShift" type="button">Abrir turno</button>
-        <button id="btnGoStep2" type="button" class="sec">Ir a Paso 2</button>
       </div>
-      <small id="openInfo" style="color:#aaa;">Sin apertura registrada en este turno.</small>
+      <small id="openInfo" style="color:#aaa;">Ingresa solo el monto inicial para abrir el turno.</small>
     </div>
 
-    <div id="step2Panel" class="panel hidden">
-      <h2>Paso 2 — Operación y arqueo en vivo</h2>
-      <div class="row">
-        <span>Fondo inicial: <strong><span id="sumOpening">0.00</span> C$</strong></span>
-        <span>Ventas emitidas: <strong><span id="sumSales">0.00</span> C$</strong></span>
-        <span>Anuladas: <strong><span id="sumVoid">0.00</span> C$</strong></span>
-        <span>Esperado: <strong><span id="sumExpected">0.00</span> C$</strong></span>
+    <!-- CIERRE EN 3 PASOS (oculto hasta abrir turno o pulsar Cierre de caja) -->
+    <div id="closeWizard" class="panel hidden">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Cierre de caja</h2>
+        <button id="btnHideCloseWizard" type="button" class="sec">Volver a operar</button>
       </div>
-      <h3>Conteo físico (Arqueo)</h3>
-      <div class="row">
-        <label>Efectivo C$: <input id="closeCashNio" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
-        <label>Efectivo USD: <input id="closeCashUsd" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
-        <label>Tarjeta/Transf. C$: <input id="closeDigital" type="number" step="0.01" min="0" placeholder="0.00" style="width:130px" /></label>
-      </div>
-      <div class="row" style="margin-bottom:0;">
-        <span>Total contado: <strong><span id="sumCounted">0.00</span> C$</strong></span>
-        <span>Balance: <strong id="sumDiff">0.00 C$</strong></span>
-        <button id="btnGoStep3" type="button" class="warn">Ir a Paso 3 (Cerrar)</button>
-      </div>
-    </div>
 
-    <div id="step3Panel" class="panel hidden">
-      <h2>Paso 3 — Cierre definitivo y Reporte Z</h2>
-      <div class="row">
-        <span>Esperado: <strong><span id="closeExpected">0.00</span> C$</strong></span>
-        <span>Contado: <strong><span id="closeCounted">0.00</span> C$</strong></span>
-        <span>Diferencia: <strong id="closeDiff">0.00 C$</strong></span>
+      <div class="steps">
+        <button id="cTab1" type="button" class="step-btn active"><strong>Paso 1 · Fondo inicial</strong><br><small>Confirmar monto completo</small></button>
+        <button id="cTab2" type="button" class="step-btn"><strong>Paso 2 · Arqueo y ventas</strong><br><small>Conteo + ventas acumuladas</small></button>
+        <button id="cTab3" type="button" class="step-btn"><strong>Paso 3 · Reporte Z</strong><br><small>Comparación y cierre</small></button>
       </div>
-      <div class="row">
-        <input id="closeNote" type="text" placeholder="Observación de cierre (opcional)" style="flex:1; min-width:220px;" />
-        <button id="btnCloseShift" type="button" class="warn">Confirmar cierre</button>
+
+      <!-- Cierre Paso 1: Monto de apertura completo -->
+      <div id="cStep1" class="box-calc">
+        <h3>Paso 1 — Confirmación de monto de apertura</h3>
+        <p style="margin:0 0 10px; color:#ddd;">
+          Monto de apertura registrado: <strong><span id="cOpeningVal">0.00</span> C$</strong>
+        </p>
+        <label class="row" style="cursor:pointer;">
+          <input id="chkOpeningComplete" type="checkbox" style="width:20px;height:20px;" />
+          <span>Confirmo que al cerrar el monto de apertura está completo en caja.</span>
+        </label>
+        <button id="btnToCStep2" type="button">Siguiente: Paso 2 (Arqueo)</button>
+      </div>
+
+      <!-- Cierre Paso 2: Arqueo + ventas del sistema -->
+      <div id="cStep2" class="box-calc hidden">
+        <h3>Paso 2 — Arqueo y operaciones (ventas del turno)</h3>
+        <div class="row">
+          <span>Ventas emitidas (sistema): <strong><span id="cSalesSys">0.00</span> C$</strong></span>
+          <span>Anuladas: <strong><span id="cVoidSys">0.00</span> C$</strong></span>
+          <span>Facturas emitidas: <strong><span id="cCountSys">0</span></strong></span>
+        </div>
+        <div class="row">
+          <label>Efectivo C$: <input id="closeCashNio" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
+          <label>Efectivo USD: <input id="closeCashUsd" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
+          <label>Tarjeta/Transf. C$: <input id="closeDigital" type="number" step="0.01" min="0" placeholder="0.00" style="width:130px" /></label>
+        </div>
+        <div class="row" style="margin-bottom:0;">
+          <button id="btnBackCStep1" type="button" class="sec">Atrás</button>
+          <button id="btnToCStep3" type="button">Siguiente: Paso 3 (Reporte Z)</button>
+        </div>
+      </div>
+
+      <!-- Cierre Paso 3: Comparación sistema vs ingresado (sin sobrante/faltante antes de confirmar) -->
+      <div id="cStep3" class="box-calc hidden">
+        <h3>Paso 3 — Comparación Reporte Z (Sistema vs. Ingresado)</h3>
+        <table>
+          <thead>
+            <tr><th>Concepto</th><th>Sistema</th><th>Ingresado / Conteo</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Fondo de apertura</td><td><span id="cmpOpenSys">0.00</span> C$</td><td><span id="cmpOpenChk">Pendiente</span></td></tr>
+            <tr><td>Ventas emitidas</td><td><span id="cmpSalesSys">0.00</span> C$</td><td>—</td></tr>
+            <tr><td>Total esperado en caja</td><td><span id="cmpExpectedSys">0.00</span> C$</td><td>—</td></tr>
+            <tr><td>Conteo físico total</td><td>—</td><td><strong><span id="cmpCounted">0.00</span> C$</strong></td></tr>
+            <tr>
+              <td>Sobrante / Faltante</td>
+              <td colspan="2"><span class="muted">Oculto hasta confirmar cierre</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="row" style="margin-top:10px; margin-bottom:0;">
+          <input id="closeNote" type="text" placeholder="Observación de cierre (opcional)" style="flex:1; min-width:200px;" />
+          <button id="btnBackCStep2" type="button" class="sec">Atrás</button>
+          <button id="btnCloseShift" type="button" class="warn">Confirmar cierre y generar Z</button>
+        </div>
       </div>
     </div>
 
@@ -184,12 +217,14 @@
     </div>
   </div>
 
+  <!-- Modal Reporte Z (aquí sí se revela sobrante/faltante tras confirmar cierre) -->
   <div id="zModal" class="modal hidden">
     <div class="modal-card">
       <h3 style="margin:0 0 6px;">Reporte Z — Frutamix#1</h3>
       <pre id="zText"></pre>
       <div id="zMailStatus" style="font-size:13px; margin-bottom:10px;"></div>
       <div class="row no-print" style="margin:0; justify-content:flex-end;">
+        <a id="btnMailFallback" class="sec" href="#" style="text-decoration:none; color:#fff; padding:10px 14px; border-radius:6px; font-weight:600;">Correo (respaldo)</a>
         <button type="button" class="sec" id="btnPrintZ">Guardar PDF / Imprimir</button>
         <button type="button" id="btnCloseZ">Listo</button>
       </div>
@@ -201,6 +236,7 @@
 
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
+    // Configura aquí tu Supabase Edge Function para envío automático con adjunto PDF
     const REPORT_Z_ENDPOINT = '';
     const REPORT_Z_EMAIL = 'Hernandezoscar1211@gmail.com';
 
@@ -220,26 +256,32 @@
     let activeShift = null;
     let shiftSalesC = 0;
     let shiftVoidC = 0;
+    let shiftCount = 0;
     let products = [];
     const cart = new Map();
     let payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
+    let closeStep = 1;
 
     const $msg = document.getElementById('msg');
     const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
     const getRate = () => Math.max(1, Number(document.getElementById('fxRate').value || 36.6));
     const isShiftOpen = () => Boolean(activeShift && activeShift.estado === 'abierto');
 
-    function setStep(step) {
-      [1, 2, 3].forEach(n => {
-        document.getElementById(`tabStep${n}`).classList.toggle('active', n === step);
-        document.getElementById(`step${n}Panel`).classList.toggle('hidden', n !== step);
+    function setCloseStep(n) {
+      closeStep = n;
+      [1, 2, 3].forEach(i => {
+        document.getElementById(`cTab${i}`).classList.toggle('active', i === n);
+        document.getElementById(`cStep${i}`).classList.toggle('hidden', i !== n);
       });
     }
 
-    function formatDiffText(diff) {
-      if (Math.abs(diff) < 0.01) return { text: '0.00 C$ (Cuadrado)', cls: 'status-ok' };
-      if (diff > 0) return { text: `Sobrante: +${diff.toFixed(2)} C$`, cls: 'status-ok' };
-      return { text: `Faltante: ${diff.toFixed(2)} C$`, cls: 'status-err' };
+    function getCounted() {
+      const rate = getRate();
+      return (
+        Number(document.getElementById('closeCashNio').value || 0) +
+        Number(document.getElementById('closeCashUsd').value || 0) * rate +
+        Number(document.getElementById('closeDigital').value || 0)
+      );
     }
 
     function updateShiftUI() {
@@ -248,39 +290,34 @@
       badge.textContent = open ? `ABIERTO #${activeShift.id}` : 'CERRADO';
       badge.className = `badge ${open ? 'badge-open' : 'badge-closed'}`;
 
-      document.getElementById('btnOpenShift').disabled = open;
-      document.getElementById('btnCloseShift').disabled = !open;
+      document.getElementById('openPanel').classList.toggle('hidden', open);
+      document.getElementById('btnOpenClosePanel').disabled = !open;
+      if (!open) document.getElementById('closeWizard').classList.add('hidden');
+
       document.getElementById('btnCharge').disabled = !open;
       document.getElementById('btnTest').disabled = !open;
 
       const opening = Number(activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas ?? document.getElementById('openingCash').value ?? 0);
       const expected = opening + shiftSalesC;
-      const counted =
-        Number(document.getElementById('closeCashNio').value || 0) +
-        Number(document.getElementById('closeCashUsd').value || 0) * getRate() +
-        Number(document.getElementById('closeDigital').value || 0);
-      const diff = counted - expected;
-      const diffFmt = formatDiffText(diff);
+      const counted = getCounted();
+      const checked = document.getElementById('chkOpeningComplete').checked;
 
-      document.getElementById('sumOpening').textContent = opening.toFixed(2);
-      document.getElementById('sumSales').textContent = shiftSalesC.toFixed(2);
-      document.getElementById('sumVoid').textContent = shiftVoidC.toFixed(2);
-      document.getElementById('sumExpected').textContent = expected.toFixed(2);
-      document.getElementById('sumCounted').textContent = counted.toFixed(2);
+      document.getElementById('cOpeningVal').textContent = opening.toFixed(2);
+      document.getElementById('cSalesSys').textContent = shiftSalesC.toFixed(2);
+      document.getElementById('cVoidSys').textContent = shiftVoidC.toFixed(2);
+      document.getElementById('cCountSys').textContent = String(shiftCount);
 
-      const sumDiffEl = document.getElementById('sumDiff');
-      sumDiffEl.textContent = diffFmt.text;
-      sumDiffEl.className = diffFmt.cls;
+      document.getElementById('cmpOpenSys').textContent = opening.toFixed(2);
+      document.getElementById('cmpOpenChk').textContent = checked ? 'Confirmado completo' : 'Sin confirmar';
+      document.getElementById('cmpSalesSys').textContent = shiftSalesC.toFixed(2);
+      document.getElementById('cmpExpectedSys').textContent = expected.toFixed(2);
+      document.getElementById('cmpCounted').textContent = counted.toFixed(2);
 
-      document.getElementById('closeExpected').textContent = expected.toFixed(2);
-      document.getElementById('closeCounted').textContent = counted.toFixed(2);
-      const closeDiffEl = document.getElementById('closeDiff');
-      closeDiffEl.textContent = diffFmt.text;
-      closeDiffEl.className = diffFmt.cls;
+      document.getElementById('btnCloseShift').disabled = !(open && checked);
 
       document.getElementById('openInfo').textContent = activeShift
-        ? `Último turno #${activeShift.id} · ${activeShift.estado} · Fondo: ${opening.toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
-        : 'Sin apertura registrada en este turno.';
+        ? `Último turno #${activeShift.id} · ${activeShift.estado} · Apertura: ${opening.toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
+        : 'Ingresa solo el monto inicial para abrir el turno.';
     }
 
     async function loadShift() {
@@ -297,13 +334,13 @@
       activeShift = data?.[0] || null;
       const fondo = activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas;
       if (fondo != null) document.getElementById('openingCash').value = Number(fondo).toFixed(2);
+      document.getElementById('chkOpeningComplete').checked = false;
       updateShiftUI();
-      if (isShiftOpen()) setStep(2);
     }
 
     async function openShift() {
       const fondo = Number(document.getElementById('openingCash').value || 0);
-      if (fondo < 0) return setMsg('El fondo inicial no puede ser negativo.', true);
+      if (fondo < 0) return setMsg('El monto de apertura no puede ser negativo.', true);
 
       const { data, error } = await supabase.from('turnos_caja').insert({
         sucursal_id: CTX.sucursal_id,
@@ -317,13 +354,18 @@
 
       if (error) return setMsg('Error al abrir turno: ' + error.message, true);
       activeShift = data;
+      document.getElementById('chkOpeningComplete').checked = false;
       updateShiftUI();
-      setStep(2);
-      setMsg(`Turno #${data.id} abierto para ${currentSession.name}.`);
+      setMsg(`Turno #${data.id} abierto con ${fondo.toFixed(2)} C$ para ${currentSession.name}.`);
     }
 
     async function closeShift() {
-      if (!isShiftOpen()) return setMsg('No hay un turno abierto para cerrar.', true);
+      if (!isShiftOpen()) return setMsg('No hay un turno abierto.', true);
+      if (!document.getElementById('chkOpeningComplete').checked) {
+        setCloseStep(1);
+        return setMsg('Confirma en el Paso 1 que el monto de apertura está completo.', true);
+      }
+
       const rate = getRate();
       const cashNio = Number(document.getElementById('closeCashNio').value || 0);
       const cashUsd = Number(document.getElementById('closeCashUsd').value || 0);
@@ -351,14 +393,37 @@
       updateShiftUI();
 
       const fecha = new Date().toLocaleString('es-NI');
+      const diffLabel = Math.abs(diff) < 0.01 ? '0.00 C$ (Cuadrado)' : (diff > 0 ? `Sobrante: +${diff.toFixed(2)} C$` : `Faltante: ${diff.toFixed(2)} C$`);
+      const zText =
+`REPORTE Z — FRUTAMIX#1
+Turno: #${data.id} | Cajero: ${currentSession.name}
+Fecha cierre: ${fecha}
+----------------------------------------
+Apertura (confirmada): ${opening.toFixed(2)} C$
+Ventas emitidas (${shiftCount}): ${shiftSalesC.toFixed(2)} C$
+Anuladas:                ${shiftVoidC.toFixed(2)} C$
+Esperado sistema:        ${expected.toFixed(2)} C$
+----------------------------------------
+Efectivo C$:     ${cashNio.toFixed(2)} C$
+Efectivo USD:    ${cashUsd.toFixed(2)} $
+Digital C$:      ${digital.toFixed(2)} C$
+Contado total:   ${counted.toFixed(2)} C$
+Diferencia:      ${diffLabel}
+Observación:     ${note}`;
+
+      document.getElementById('zText').textContent = zText;
+      document.getElementById('btnMailFallback').href =
+        `mailto:${encodeURIComponent(REPORT_Z_EMAIL)}?subject=${encodeURIComponent(`Reporte Z Frutamix#1 Turno #${data.id}`)}&body=${encodeURIComponent(zText + '\n\n(Adjunta el PDF guardado desde Imprimir/Guardar PDF)')}`;
+
       const report = {
         negocio: 'Frutamix#1',
         turno_id: data.id,
         usuario: currentSession.name,
         fecha_cierre: fecha,
-        fondo_inicial_cordobas: opening,
+        apertura_cordobas: opening,
         ventas_emitidas_cordobas: shiftSalesC,
         ventas_anuladas_cordobas: shiftVoidC,
+        facturas_emitidas: shiftCount,
         efectivo_cierre_cordobas: cashNio,
         efectivo_cierre_dolares: cashUsd,
         digital_cierre_cordobas: digital,
@@ -368,20 +433,6 @@
         observacion: note
       };
 
-      document.getElementById('zText').textContent =
-`Turno: #${data.id} | Cajero: ${currentSession.name}
-Fecha: ${fecha}
-Fondo inicial:   ${opening.toFixed(2)} C$
-Ventas emitidas: ${shiftSalesC.toFixed(2)} C$
-Anulaciones:     ${shiftVoidC.toFixed(2)} C$
-Esperado:        ${expected.toFixed(2)} C$
-Efectivo C$:     ${cashNio.toFixed(2)} C$
-Efectivo USD:    ${cashUsd.toFixed(2)} $
-Digital C$:      ${digital.toFixed(2)} C$
-Contado total:   ${counted.toFixed(2)} C$
-Diferencia:      ${diff >= 0 ? '+' : ''}${diff.toFixed(2)} C$
-Obs: ${note}`;
-
       const mailEl = document.getElementById('zMailStatus');
       if (REPORT_Z_ENDPOINT) {
         mailEl.textContent = `Enviando Reporte Z a ${REPORT_Z_EMAIL}...`;
@@ -389,17 +440,18 @@ Obs: ${note}`;
           const res = await fetch(REPORT_Z_ENDPOINT, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to: REPORT_Z_EMAIL, report })
+            body: JSON.stringify({ to: REPORT_Z_EMAIL, report, zText })
           });
-          mailEl.textContent = res.ok ? `Enviado a ${REPORT_Z_EMAIL}.` : `Error ${res.status} al enviar. Usa Guardar PDF.`;
+          mailEl.textContent = res.ok ? `Enviado a ${REPORT_Z_EMAIL}.` : `Error ${res.status} al enviar. Usa Guardar PDF o Correo (respaldo).`;
         } catch {
-          mailEl.textContent = `Sin red para envío automático. Guarda PDF y envíalo a ${REPORT_Z_EMAIL}.`;
+          mailEl.textContent = `Sin conexión para correo automático. Guarda PDF y usa Correo (respaldo) para ${REPORT_Z_EMAIL}.`;
         }
       } else {
-        mailEl.textContent = `Correo automático no configurado. Guarda PDF y envíalo a ${REPORT_Z_EMAIL}.`;
+        mailEl.textContent = `Guarda PDF con Imprimir y envía a ${REPORT_Z_EMAIL} (o configura REPORT_Z_ENDPOINT para envío automático).`;
       }
+
       document.getElementById('zModal').classList.remove('hidden');
-      setMsg(`Cierre #${data.id} confirmado.`);
+      setMsg(`Cierre #${data.id} confirmado. Reporte Z generado.`);
     }
 
     function getTotal() {
@@ -427,10 +479,7 @@ Obs: ${note}`;
       `).join('');
 
       el.querySelectorAll('select, input').forEach(ctrl => {
-        const handler = () => {
-          payLines[Number(ctrl.dataset.idx)][ctrl.dataset.field] = ctrl.value;
-          calcPayment();
-        };
+        const handler = () => { payLines[Number(ctrl.dataset.idx)][ctrl.dataset.field] = ctrl.value; calcPayment(); };
         ctrl.addEventListener('input', handler);
         ctrl.addEventListener('change', handler);
       });
@@ -520,7 +569,7 @@ Obs: ${note}`;
     }
 
     async function createInvoice(totalOverride = null) {
-      if (!isShiftOpen()) return setMsg('Abre el turno en el Paso 1 antes de facturar.', true);
+      if (!isShiftOpen()) return setMsg('Abre el turno primero con el monto de apertura.', true);
       const calc = calcPayment();
       const total = totalOverride ?? calc.totalC;
       if (totalOverride === null) {
@@ -569,7 +618,9 @@ Obs: ${note}`;
       const { data, error } = await q;
       if (error) return setMsg('Error facturas: ' + error.message, true);
       const rows = data || [];
-      shiftSalesC = rows.filter(f => f.estado === 'emitida').reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
+      const emittedRows = rows.filter(f => f.estado === 'emitida');
+      shiftCount = emittedRows.length;
+      shiftSalesC = emittedRows.reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
       shiftVoidC = rows.filter(f => f.estado === 'anulada').reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
       updateShiftUI();
 
@@ -631,16 +682,31 @@ Obs: ${note}`;
       document.getElementById('posView').classList.add('hidden');
       document.getElementById('loginView').classList.remove('hidden');
     };
+
     document.getElementById('scopeFilter').onchange = async () => { await loadShift(); await loadInvoices(); };
-    document.getElementById('tabStep1').onclick = () => setStep(1);
-    document.getElementById('tabStep2').onclick = () => setStep(2);
-    document.getElementById('tabStep3').onclick = () => setStep(3);
-    document.getElementById('btnGoStep2').onclick = () => setStep(2);
-    document.getElementById('btnGoStep3').onclick = () => setStep(3);
     document.getElementById('btnOpenShift').onclick = openShift;
+    document.getElementById('btnOpenClosePanel').onclick = () => {
+      if (!isShiftOpen()) return setMsg('No hay un turno abierto para cerrar.', true);
+      document.getElementById('closeWizard').classList.remove('hidden');
+      setCloseStep(1);
+      updateShiftUI();
+    };
+    document.getElementById('btnHideCloseWizard').onclick = () => document.getElementById('closeWizard').classList.add('hidden');
+    document.getElementById('cTab1').onclick = () => setCloseStep(1);
+    document.getElementById('cTab2').onclick = () => setCloseStep(2);
+    document.getElementById('cTab3').onclick = () => setCloseStep(3);
+    document.getElementById('btnToCStep2').onclick = () => setCloseStep(2);
+    document.getElementById('btnBackCStep1').onclick = () => setCloseStep(1);
+    document.getElementById('btnToCStep3').onclick = () => { updateShiftUI(); setCloseStep(3); };
+    document.getElementById('btnBackCStep2').onclick = () => setCloseStep(2);
+    document.getElementById('chkOpeningComplete').onchange = updateShiftUI;
     document.getElementById('btnCloseShift').onclick = closeShift;
     document.getElementById('btnPrintZ').onclick = () => window.print();
-    document.getElementById('btnCloseZ').onclick = () => document.getElementById('zModal').classList.add('hidden');
+    document.getElementById('btnCloseZ').onclick = () => {
+      document.getElementById('zModal').classList.add('hidden');
+      document.getElementById('closeWizard').classList.add('hidden');
+    };
+
     ['openingCash', 'closeCashNio', 'closeCashUsd', 'closeDigital', 'fxRate'].forEach(id => {
       const el = document.getElementById(id);
       const fn = () => { updateShiftUI(); if (id === 'fxRate') { calcPayment(); loadInvoices(); } };
