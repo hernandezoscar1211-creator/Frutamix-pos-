@@ -990,6 +990,12 @@
 
     document.getElementById("syncLocalBtn").onclick = sincronizarPendientes;
 
+    function esProductoCrema(row) {
+      const sku = String(row.sku || "").toUpperCase();
+      const nombre = String(row.nombre || "").toLowerCase();
+      return sku.startsWith("FCR-") || nombre.includes("crema");
+    }
+
     async function cargarCatalogoDesdeSupabase() {
       if (!sb) return;
       try {
@@ -1001,16 +1007,24 @@
 
         const chileMap = new Map();
         const cremaMap = new Map();
+
         for (const row of data) {
-          const sku = (row.sku || "").toUpperCase();
-          const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
+          const targetMap = esProductoCrema(row) ? cremaMap : chileMap;
+          const sku = String(row.sku || "").toUpperCase();
           const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
-          const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
+          const baseNombre = String(row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
+
           if (!targetMap.has(baseNombre)) targetMap.set(baseNombre, { nombre: baseNombre, variantes: [] });
           targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
         }
-        if (chileMap.size) CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
-        if (cremaMap.size) CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
+
+        // Solo reemplaza categorías si la consulta no mezcla crema dentro de chile
+        const chileValidos = Array.from(chileMap.values()).filter((p) => !p.nombre.toLowerCase().includes("crema"));
+        const cremaValidos = Array.from(cremaMap.values());
+
+        if (chileValidos.length) CATALOGO_FRUTAMIX.categorias[0].productos = chileValidos;
+        if (cremaValidos.length) CATALOGO_FRUTAMIX.categorias[1].productos = cremaValidos;
+
         renderTabs();
         renderProducts();
       } catch (_) {}
