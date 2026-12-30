@@ -703,14 +703,42 @@
       });
     }
 
+    function esMetodoSinRestriccion(metodo) {
+      return metodo === "Transferencia" || metodo === "Tarjeta";
+    }
+
+    function autocompletarPagosElectronicos(st) {
+      const tasa = getTasa();
+      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
+
+      let acumuladoC = 0;
+      for (const p of st.pagos) {
+        if (!esMetodoSinRestriccion(p.metodo)) {
+          const monto = parseFloat(p.monto) || 0;
+          acumuladoC += monto * (p.moneda === "$" ? tasa : 1);
+        }
+      }
+
+      for (const p of st.pagos) {
+        if (esMetodoSinRestriccion(p.metodo)) {
+          const restanteC = Math.max(0, totalC - acumuladoC);
+          const montoEnMoneda = p.moneda === "$" ? (restanteC / tasa) : restanteC;
+          p.monto = totalC > 0 ? montoEnMoneda.toFixed(2) : "";
+          acumuladoC += restanteC;
+        }
+      }
+    }
+
     function addToOrder(categoria, nombre, tamano, precio, sku = null) {
       const st = getCaja(cajaActiva);
       const key = `${categoria}|${nombre}|${tamano}`;
       const existing = st.pedido.find((i) => i.key === key);
       if (existing) existing.cantidad += 1;
       else st.pedido.push({ key, sku, categoria, nombre, tamano, precio, cantidad: 1 });
+      autocompletarPagosElectronicos(st);
       guardarCajasEstado();
       renderOrder();
+      renderPayments();
     }
 
     function renderOrder() {
@@ -738,8 +766,10 @@
     window.removeItem = (idx) => {
       const st = getCaja(cajaActiva);
       st.pedido.splice(idx, 1);
+      autocompletarPagosElectronicos(st);
       guardarCajasEstado();
       renderOrder();
+      renderPayments();
     };
 
     function renderPayments() {
@@ -748,6 +778,7 @@
       cont.innerHTML = "";
       st.pagos.forEach((p, idx) => {
         const esTransf = p.metodo === "Transferencia";
+        const autoMonto = esMetodoSinRestriccion(p.metodo);
         const wrap = document.createElement("div");
         wrap.className = "pay-wrap";
         wrap.innerHTML = `
@@ -761,7 +792,7 @@
               <option value="C$" ${p.moneda === "C$" ? "selected" : ""}>C$</option>
               <option value="$" ${p.moneda === "$" ? "selected" : ""}>$</option>
             </select>
-            <input type="number" step="0.01" value="${p.monto}" oninput="updatePay(${idx}, 'monto', this.value)" />
+            <input type="number" step="0.01" value="${p.monto}" ${autoMonto ? "readonly" : ""} oninput="updatePay(${idx}, 'monto', this.value)" />
             <button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button>
           </div>
           ${esTransf ? `
@@ -780,8 +811,9 @@
     window.updatePay = (i, field, val) => {
       const st = getCaja(cajaActiva);
       st.pagos[i][field] = val;
+      autocompletarPagosElectronicos(st);
       guardarCajasEstado();
-      if (field === "metodo") renderPayments();
+      if (field === "metodo" || field === "moneda") renderPayments();
       else updateTotals();
     };
 
@@ -789,6 +821,7 @@
       const st = getCaja(cajaActiva);
       if (st.pagos.length > 1) st.pagos.splice(i, 1);
       else st.pagos[0] = crearPagoVacio();
+      autocompletarPagosElectronicos(st);
       guardarCajasEstado();
       renderPayments();
     };
@@ -797,6 +830,7 @@
       const st = getCaja(cajaActiva);
       if (st.pagos.length >= 3) return;
       st.pagos.push(crearPagoVacio());
+      autocompletarPagosElectronicos(st);
       guardarCajasEstado();
       renderPayments();
     };
@@ -817,7 +851,8 @@
         el.textContent = `Faltante: ${Math.abs(diff).toFixed(2)} C$`;
         el.className = "diff-faltante";
       } else {
-        el.textContent = `Vuelto: ${diff.toFixed(2)} C$`;
+        const vueltoMostrar = Math.abs(diff) < 0.009 ? 0 : diff;
+        el.textContent = `Vuelto: ${vueltoMostrar.toFixed(2)} C$`;
         el.className = "diff-ok";
       }
     }
@@ -865,10 +900,11 @@
       if (!st.abierta) { status.textContent = `${cajaActiva} está cerrada.`; return; }
       if (!st.pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
 
+      autocompletarPagosElectronicos(st);
       const tasa = getTasa();
       const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
       const cubiertoC = st.pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
-      if (cubiertoC < totalC) { status.textContent = "Monto insuficiente."; return; }
+      if (cubiertoC < totalC - 0.009) { status.textContent = "Monto insuficiente."; return; }
 
       const pagosActivos = st.pagos
         .filter((p) => (parseFloat(p.monto) || 0) > 0)
@@ -883,6 +919,7 @@
         .map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo)
         .join(", ") || "Efectivo";
 
+      const vueltoFinal = Math.max(0, Number((cubiertoC - totalC).toFixed(2)));
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
       const facturaPayload = {
         correlativo,
@@ -891,7 +928,7 @@
         pago: metodosTexto,
         pagos_detalle: pagosActivos,
         total: Number(totalC.toFixed(2)),
-        vuelto: Number((cubiertoC - totalC).toFixed(2)),
+        vuelto: vueltoFinal,
         estado: "emitida",
         detalle: JSON.parse(JSON.stringify(st.pedido)),
         fecha: new Date().toISOString()
