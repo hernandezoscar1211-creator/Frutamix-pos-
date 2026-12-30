@@ -47,14 +47,15 @@
     }
     .topbar h1 { margin: 0; font-size: 1.2rem; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input, button {
+    select, input, button, a.btn {
       border-radius: 9px; border: 1px solid var(--border); padding: 9px 12px;
-      font-size: 0.95rem; color: var(--text); background: var(--card);
+      font-size: 0.95rem; color: var(--text); background: var(--card); text-decoration: none;
     }
-    button { cursor: pointer; font-weight: 600; transition: transform 0.12s ease; }
+    button, a.btn { cursor: pointer; font-weight: 600; transition: transform 0.12s ease; display: inline-flex; align-items: center; }
     button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-green { background: var(--green); border-color: transparent; }
-    .btn-green:hover { background: var(--green-hover); }
+    .btn-green:hover:not(:disabled) { background: var(--green-hover); }
     .btn-red { background: var(--red); border-color: transparent; }
     .btn-orange { background: var(--orange); border-color: transparent; }
     .btn-secondary { background: var(--btn); }
@@ -94,7 +95,7 @@
       padding: 8px 6px; font-size: 0.82rem; border-radius: 9px;
       background: rgba(31, 138, 76, 0.22); border: 1px solid rgba(74, 222, 128, 0.35); color: #ecfdf5;
     }
-    .variants button:hover { background: var(--green); border-color: transparent; }
+    .variants button:hover:not(:disabled) { background: var(--green); border-color: transparent; }
 
     .order-item {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -182,6 +183,7 @@
       <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
     </label>
     <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura y abrir POS</button>
+    <a class="btn btn-secondary" href="reportes-z.html" style="justify-content:center;">Registro de reportes</a>
     <button type="button" class="btn-secondary" id="openingLogoutBtn">Salir</button>
     <div class="status-msg" id="openingStatus"></div>
   </section>
@@ -198,6 +200,7 @@
           <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
         </label>
         <button type="button" class="btn-red" id="closeRegisterBtn">Close</button>
+        <a class="btn btn-secondary" href="reportes-z.html">Registro de reportes</a>
         <button type="button" class="btn-secondary" id="logoutBtn">Salir</button>
       </div>
     </header>
@@ -269,7 +272,7 @@
           </label>
         </div>
         <div class="actions">
-          <button type="button" class="btn-orange" id="enviarCierreBtn">Confirmar cierre y generar Reporte Z</button>
+          <button type="button" class="btn-orange" id="enviarCierreBtn">Confirmar cierre y generar Reporte Z (1 sola vez)</button>
         </div>
       </div>
 
@@ -292,6 +295,8 @@
           <tbody id="zMovimientosBody"></tbody>
         </table>
         <div class="actions">
+          <button type="button" class="btn-orange" id="descargarPdfZBtn">Guardar Reporte Z en PDF</button>
+          <a class="btn btn-secondary" href="reportes-z.html">Ver Registro de reportes</a>
           <button type="button" class="btn-green" id="finalizarTurnoBtn">Finalizar turno y volver a Open</button>
         </div>
       </div>
@@ -348,6 +353,7 @@
     const STORAGE_FACTURAS = "frutamix_facturas_local_v1";
     const STORAGE_CIERRES = "frutamix_cierres_local_v1";
     const STORAGE_CAJAS = "frutamix_cajas_estado_v1";
+    const STORAGE_REPORTES_Z = "frutamix_reportes_z_v1";
     const BANCOS = ["BAC", "LAFISE", "BAMPRO"];
 
     const USUARIOS = {
@@ -431,6 +437,7 @@
         abierta: false,
         fondoInicial: 500,
         aperturaAt: null,
+        zEmitido: false,
         pedido: [],
         pagos: [crearPagoVacio()]
       };
@@ -446,6 +453,7 @@
               abierta: Boolean(raw[k].abierta),
               fondoInicial: Number(raw[k].fondoInicial ?? 500),
               aperturaAt: raw[k].aperturaAt || null,
+              zEmitido: Boolean(raw[k].zEmitido),
               pedido: Array.isArray(raw[k].pedido) ? raw[k].pedido : [],
               pagos: Array.isArray(raw[k].pagos) && raw[k].pagos.length
                 ? raw[k].pagos.map((p) => ({
@@ -601,6 +609,7 @@
       const st = getCaja(caja);
       const yaEstabaAbierta = st.abierta;
       st.abierta = true;
+      st.zEmitido = false;
       st.fondoInicial = Number(fondo.toFixed(2));
       if (!st.aperturaAt) st.aperturaAt = new Date().toISOString();
       guardarCajasEstado();
@@ -642,8 +651,18 @@
 
     document.getElementById("closeRegisterBtn").onclick = () => {
       if (!sesion) { mostrarLogin(); return; }
+      const st = getCaja(cajaActiva);
       document.getElementById("cierreCajaLabel").textContent = cajaActiva;
       document.getElementById("cierrePanel").classList.remove("hidden");
+
+      if (st.zEmitido && !ultimoReporteZ) {
+        document.getElementById("cierrePaso2Box").classList.add("hidden");
+        document.getElementById("cierrePaso3Box").classList.add("hidden");
+        document.getElementById("cierreStatus").textContent =
+          "El Reporte Z de este turno ya fue emitido (solo se permite 1 vez). Consulta Registro de reportes.";
+        return;
+      }
+
       document.getElementById("cierreStatus").textContent = "";
       setPasoCierreUI(ultimoReporteZ ? 3 : 2);
       if (ultimoReporteZ) renderReporteZ(ultimoReporteZ);
@@ -710,7 +729,6 @@
     function autocompletarPagosElectronicos(st) {
       const tasa = getTasa();
       const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-
       let acumuladoC = 0;
       for (const p of st.pagos) {
         if (!esMetodoSinRestriccion(p.metodo)) {
@@ -718,7 +736,6 @@
           acumuladoC += monto * (p.moneda === "$" ? tasa : 1);
         }
       }
-
       for (const p of st.pagos) {
         if (esMetodoSinRestriccion(p.metodo)) {
           const restanteC = Math.max(0, totalC - acumuladoC);
@@ -975,7 +992,6 @@
       const desdeMs = aperturaIso ? new Date(aperturaIso).getTime() : 0;
       const movs = facturasCache.filter((f) => {
         if ((f.caja || "Caja #1") !== cajaNombre) return false;
-        if ((f.estado || "emitida") === "anulada") return false;
         const ts = new Date(f.fecha || f.created_at || Date.now()).getTime();
         return ts >= desdeMs;
       });
@@ -986,54 +1002,95 @@
       const bancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
 
       const filasMov = movs.map((f) => {
-        const total = Number(f.total || 0);
-        factC += total;
+        const estado = f.estado ?? "emitida";
+        const esAnulada = estado === "anulada";
+        const total = esAnulada ? 0 : Number(f.total || 0);
         let rowD = 0;
         let rowT = 0;
         const rowBancos = [];
 
-        if (Array.isArray(f.pagos_detalle) && f.pagos_detalle.length) {
-          for (const p of f.pagos_detalle) {
-            const monto = Number(p.monto || 0);
-            if (p.moneda === "$") rowD += monto;
-            if (p.metodo === "Transferencia") {
-              const mC = p.moneda === "$" ? monto * tasa : monto;
-              rowT += mC;
-              const b = BANCOS.includes(p.banco) ? p.banco : "BAC";
-              bancos[b] += mC;
-              rowBancos.push(b);
+        if (!esAnulada) {
+          factC += total;
+          if (Array.isArray(f.pagos_detalle) && f.pagos_detalle.length) {
+            for (const p of f.pagos_detalle) {
+              const monto = Number(p.monto || 0);
+              if (p.moneda === "$") rowD += monto;
+              if (p.metodo === "Transferencia") {
+                const mC = p.moneda === "$" ? monto * tasa : monto;
+                rowT += mC;
+                const b = BANCOS.includes(p.banco) ? p.banco : "BAC";
+                bancos[b] += mC;
+                rowBancos.push(b);
+              }
+            }
+          } else {
+            const pagoTxt = String(f.pago || "");
+            for (const b of BANCOS) {
+              if (pagoTxt.toUpperCase().includes(b)) {
+                rowT += total;
+                bancos[b] += total;
+                rowBancos.push(b);
+              }
             }
           }
-        } else {
-          const pagoTxt = String(f.pago || "");
-          for (const b of BANCOS) {
-            if (pagoTxt.toUpperCase().includes(b)) {
-              rowT += total;
-              bancos[b] += total;
-              rowBancos.push(b);
-            }
-          }
+          factD += rowD;
+          transfTotal += rowT;
         }
 
-        factD += rowD;
-        transfTotal += rowT;
         return {
           correlativo: f.correlativo ?? f.id,
           cajero: f.cajero ?? "-",
           totalC: total,
           totalD: rowD,
           transfC: rowT,
-          bancos: rowBancos.length ? rowBancos.join(", ") : "-",
-          estado: f.estado ?? "emitida"
+          bancos: esAnulada ? "ANULADA" : (rowBancos.length ? rowBancos.join(", ") : "-"),
+          estado
         };
       });
 
       return { factC, factD, transfTotal, bancos, filasMov };
     }
 
+    function exportReporteZPdf(z) {
+      const filasHtml = (z.sistema.filasMov || []).map((m) => {
+        const anulada = (m.estado || "emitida") === "anulada";
+        return `
+          <tr>
+            <td>${m.correlativo}</td>
+            <td>${m.cajero}</td>
+            <td>${anulada ? "0.00" : Number(m.totalC || 0).toFixed(2)}</td>
+            <td>${anulada ? "0.00" : Number(m.totalD || 0).toFixed(2)}</td>
+            <td>${anulada ? "0.00" : Number(m.transfC || 0).toFixed(2)}</td>
+            <td>${anulada ? "ANULADA" : (m.bancos || "-")}</td>
+            <td>${m.estado || "emitida"}</td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="7">Sin movimientos</td></tr>`;
+
+      const win = window.open("", "_blank", "width=820,height=720");
+      if (!win) return;
+      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title>
+        <style>
+          body{font-family:system-ui,sans-serif;padding:24px;color:#111}
+          h1{margin:0 0 6px;font-size:20px}
+          .meta{color:#444;font-size:13px;margin-bottom:16px}
+          table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
+          th,td{border:1px solid #ccc;padding:6px;text-align:left}
+          .box{border:1px solid #ccc;padding:10px;border-radius:6px;margin-bottom:10px;font-size:13px}
+        </style></head><body>
+        <h1>FRUTAMIX#1 — REPORTE Z (${z.folio})</h1>
+        <div class="meta">${z.caja} · Cajero: ${z.cajero} · Apertura: ${Number(z.apertura).toFixed(2)} C$ · Fecha: ${new Date(z.fecha).toLocaleString("es-NI")}</div>
+        <div class="box"><strong>Córdobas:</strong> Sistema ${z.sistema.factC.toFixed(2)} C$ | Declarado ${z.declarado.efC.toFixed(2)} C$ | Dif ${(z.declarado.efC - z.sistema.factC).toFixed(2)} C$</div>
+        <div class="box"><strong>Dólares:</strong> Sistema ${z.sistema.factD.toFixed(2)} $ | Declarado ${z.declarado.efD.toFixed(2)} $ | Dif ${(z.declarado.efD - z.sistema.factD).toFixed(2)} $</div>
+        <div class="box"><strong>Transferencias:</strong> Total ${z.sistema.transfTotal.toFixed(2)} C$ | BAC ${z.declarado.bancos.BAC.toFixed(2)}/${z.sistema.bancos.BAC.toFixed(2)} | LAFISE ${z.declarado.bancos.LAFISE.toFixed(2)}/${z.sistema.bancos.LAFISE.toFixed(2)} | BAMPRO ${z.declarado.bancos.BAMPRO.toFixed(2)}/${z.sistema.bancos.BAMPRO.toFixed(2)}</div>
+        <table><thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead><tbody>${filasHtml}</tbody></table>
+        <script>window.onload=()=>window.print();<\/script></body></html>`);
+      win.document.close();
+    }
+
     function renderReporteZ(z) {
       document.getElementById("zHeaderInfo").textContent =
-        `${z.caja} · Apertura: ${Number(z.apertura).toFixed(2)} C$ · Cierre: ${new Date(z.fecha).toLocaleString("es-NI")}`;
+        `${z.folio} · ${z.caja} · Apertura: ${Number(z.apertura).toFixed(2)} C$ · Cierre: ${new Date(z.fecha).toLocaleString("es-NI")}`;
 
       const fmtDiff = (d) => `${d >= 0 ? "+" : ""}${d.toFixed(2)}`;
       document.getElementById("zCardsGrid").innerHTML = `
@@ -1074,11 +1131,31 @@
           </tr>
         `).join("");
       }
+
+      const pdfBtn = document.getElementById("descargarPdfZBtn");
+      pdfBtn.disabled = Boolean(z.pdfExportado);
+      pdfBtn.textContent = z.pdfExportado ? "Reporte Z ya emitido (bloqueado)" : "Guardar Reporte Z en PDF";
+      pdfBtn.onclick = () => {
+        if (z.pdfExportado) return;
+        z.pdfExportado = true;
+        const reportes = leerLocal(STORAGE_REPORTES_Z).map((r) =>
+          r.folio === z.folio ? { ...r, pdfExportado: true } : r
+        );
+        guardarLocal(STORAGE_REPORTES_Z, reportes);
+        pdfBtn.disabled = true;
+        pdfBtn.textContent = "Reporte Z ya emitido (bloqueado)";
+        exportReporteZPdf(z);
+      };
     }
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
       const status = document.getElementById("cierreStatus");
       const st = getCaja(cajaActiva);
+      if (st.zEmitido) {
+        status.textContent = "Este turno ya emitió su Reporte Z. No puede generarse otra vez.";
+        return;
+      }
+
       const tasa = getTasa();
       const declarado = {
         efC: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
@@ -1091,6 +1168,8 @@
       };
       const transfDecl = declarado.bancos.BAC + declarado.bancos.LAFISE + declarado.bancos.BAMPRO;
       const sistema = calcularSistemaTurno(cajaActiva, st.aperturaAt, tasa);
+      const fechaCierre = new Date().toISOString();
+      const folio = `Z-${Date.now().toString().slice(-6)}`;
 
       const cierrePayload = {
         caja: cajaActiva,
@@ -1102,7 +1181,7 @@
         bancos_declarados: declarado.bancos,
         observacion: document.getElementById("cierreNota").value.trim() || null,
         modo: "z_ciego",
-        fecha: new Date().toISOString()
+        fecha: fechaCierre
       };
 
       let enviado = false;
@@ -1130,20 +1209,33 @@
       }
 
       ultimoReporteZ = {
+        folio,
         caja: cajaActiva,
+        cajero: sesion.nombre,
         apertura: st.fondoInicial,
-        fecha: cierrePayload.fecha,
+        fecha: fechaCierre,
         declarado,
-        sistema
+        sistema,
+        pdfExportado: false
       };
 
+      const reportes = leerLocal(STORAGE_REPORTES_Z);
+      reportes.unshift(ultimoReporteZ);
+      guardarLocal(STORAGE_REPORTES_Z, reportes);
+
+      const restantesLocal = leerLocal(STORAGE_FACTURAS).filter((f) => (f.caja || "Caja #1") !== cajaActiva);
+      guardarLocal(STORAGE_FACTURAS, restantesLocal);
+      facturasCache = facturasCache.filter((f) => (f.caja || "Caja #1") !== cajaActiva);
+      renderInvoicesTable();
+
       st.abierta = false;
+      st.zEmitido = true;
       st.aperturaAt = null;
       guardarCajasEstado();
       actualizarEstadoCajaUI();
       setPasoCierreUI(3);
       renderReporteZ(ultimoReporteZ);
-      status.textContent = enviado ? "Cierre confirmado. Reporte Z listo." : "Cierre guardado en respaldo local. Reporte Z listo.";
+      status.textContent = "Cierre confirmado. Movimientos limpiados y Reporte Z guardado en Registro de reportes.";
     };
 
     document.getElementById("finalizarTurnoBtn").onclick = () => {
