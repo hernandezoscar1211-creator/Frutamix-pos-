@@ -5,25 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Frutamix#1 POS</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; }
+    html, body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; overflow-x: hidden; box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     h1, h2, h3 { margin: 0 0 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
     button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
     button.sec { background: #2d3748; }
     button.warn { background: #b45309; }
     button.del { background: #7f1d1d; padding: 8px 10px; }
-    select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 16px; }
-    .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; }
-    .card small { color: #aaa; display: block; }
-    .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+    select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 0; }
+    .card small { color: #aaa; display: block; word-break: break-word; }
+    .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; min-width: 0; }
     .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #262626; }
-    .box-calc { background: #141414; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; margin-top: 10px; }
-    .pay-line { display: grid; grid-template-columns: 1.2fr 0.8fr 1fr auto; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .box-calc { background: #141414; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; margin-top: 10px; min-width: 0; }
+    .pay-line { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.75fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .pay-line select, .pay-line input { min-width: 0; width: 100%; }
+    @media (max-width: 440px) {
+      .pay-line { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) auto; }
+      .pay-line input[data-field="amount"] { grid-column: 1 / -1; }
+    }
     .status-ok { color: #4ade80; font-weight: 700; }
     .status-err { color: #f87171; font-weight: 700; }
     .login-box { max-width: 380px; margin: 48px auto; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 20px; }
-    .login-box input { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+    .login-box input { width: 100%; margin-bottom: 10px; }
+    .table-wrap { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
     #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
@@ -94,15 +101,17 @@
     </div>
 
     <h2>Facturas del turno</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th>
-          <th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
-        </tr>
-      </thead>
-      <tbody id="invoicesBody"></tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th>
+            <th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
+          </tr>
+        </thead>
+        <tbody id="invoicesBody"></tbody>
+      </table>
+    </div>
   </div>
 
   <script type="module">
@@ -123,20 +132,8 @@
         .trim();
 
     const LOCAL_USERS = [
-      {
-        name: 'Oscar',
-        key: 'oscar',
-        pin: '2212',
-        role: 'vendedor',
-        canAnnul: true
-      },
-      {
-        name: 'María',
-        key: 'maria',
-        pin: '1211',
-        role: 'vendedor',
-        canAnnul: true
-      }
+      { name: 'Oscar', key: 'oscar', pin: '2212', role: 'vendedor', canAnnul: true },
+      { name: 'María', key: 'maria', pin: '1211', role: 'vendedor', canAnnul: true }
     ];
 
     const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta', 'QR / Billetera', 'Mixto'];
@@ -494,3 +491,4 @@
   </script>
 </body>
 </html>
+
