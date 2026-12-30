@@ -259,10 +259,30 @@
           id: "fruta-con-crema",
           titulo: "Fruta con crema",
           productos: [
-            { nombre: "Crema especial (editar)", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
+            { nombre: "Fresas con crema", variantes: [
+              { tamano: "Pequeño", precio: 120 },
+              { tamano: "Mediano", precio: 180 },
+              { tamano: "Grande", precio: 200 }
+            ]},
+            { nombre: "Uvas con crema", variantes: [
+              { tamano: "Pequeño", precio: 120 },
+              { tamano: "Mediano", precio: 180 },
+              { tamano: "Grande", precio: 200 }
+            ]},
+            { nombre: "Manzanas con crema", variantes: [
+              { tamano: "Pequeño", precio: 120 },
+              { tamano: "Mediano", precio: 180 },
+              { tamano: "Grande", precio: 200 }
+            ]},
+            { nombre: "Moras con crema", variantes: [
+              { tamano: "Pequeño", precio: 120 },
+              { tamano: "Mediano", precio: 180 },
+              { tamano: "Grande", precio: 200 }
+            ]},
+            { nombre: "Arándanos con crema", variantes: [
+              { tamano: "Pequeño", precio: 120 },
+              { tamano: "Mediano", precio: 180 },
+              { tamano: "Grande", precio: 200 }
             ]}
           ]
         }
@@ -294,6 +314,20 @@
         `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
     }
 
+    function activarSesion(data) {
+      sesion = { nombre: data.nombre, rol: data.rol };
+      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      aplicarPermisos();
+      renderTabs();
+      renderProducts();
+      renderOrder();
+      renderPayments();
+      loadInvoices();
+      cargarCatalogoDesdeSupabase();
+    }
+
     async function entrarAlSistema() {
       const userKey = normalizarUsuario(document.getElementById("loginUser").value);
       const pass = document.getElementById("loginPass").value.trim();
@@ -305,18 +339,8 @@
         return;
       }
 
-      sesion = { nombre: found.nombre, rol: found.rol };
-      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
       status.textContent = "";
-      document.getElementById("loginView").classList.add("hidden");
-      document.getElementById("appView").classList.remove("hidden");
-      aplicarPermisos();
-      renderTabs();
-      renderProducts();
-      renderOrder();
-      renderPayments();
-      await loadInvoices();
-      await cargarCatalogoDesdeSupabase();
+      activarSesion(found);
     }
 
     document.getElementById("loginBtn").onclick = entrarAlSistema;
@@ -343,13 +367,12 @@
       if (sesion?.rol !== "admin") return;
       const nombre = (prompt("Nombre del producto con crema:") || "").trim();
       if (!nombre) return;
-      const p = Number(prompt("Precio Pequeño (C$):", "60")) || 60;
-      const m = Number(prompt("Precio Mediano (C$):", "100")) || 100;
-      const g = Number(prompt("Precio Grande (C$):", "150")) || 150;
+      const p = Number(prompt("Precio Pequeño (C$):", "120")) || 120;
+      const m = Number(prompt("Precio Mediano (C$):", "180")) || 180;
+      const g = Number(prompt("Precio Grande (C$):", "200")) || 200;
 
       const cremaCat = CATALOGO_FRUTAMIX.categorias[1];
-      const sinPlaceholder = cremaCat.productos.filter((x) => !x.nombre.includes("(editar)"));
-      sinPlaceholder.push({
+      cremaCat.productos.push({
         nombre,
         variantes: [
           { tamano: "Pequeño", precio: p },
@@ -357,7 +380,6 @@
           { tamano: "Grande", precio: g }
         ]
       });
-      cremaCat.productos = sinPlaceholder;
 
       if (sb) {
         const slug = nombre.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 4) || "CRM";
@@ -637,16 +659,12 @@
 
     const saved = sessionStorage.getItem("frutamix_sesion");
     if (saved) {
-      sesion = JSON.parse(saved);
-      document.getElementById("loginView").classList.add("hidden");
-      document.getElementById("appView").classList.remove("hidden");
-      aplicarPermisos();
-      renderTabs();
-      renderProducts();
-      renderOrder();
-      renderPayments();
-      loadInvoices();
-      cargarCatalogoDesdeSupabase();
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed?.nombre && parsed?.rol) activarSesion(parsed);
+      } catch (_) {
+        sessionStorage.removeItem("frutamix_sesion");
+      }
     }
   </script>
 </body>
