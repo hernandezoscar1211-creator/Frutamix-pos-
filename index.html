@@ -27,6 +27,17 @@
       padding: 16px;
     }
     .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+    .login-box {
+      max-width: 400px;
+      margin: 48px auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+    .login-box label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
     .topbar {
       display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
@@ -72,14 +83,28 @@
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
     .muted { color: var(--muted); }
     .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <section id="loginView" class="login-box">
+    <h2 style="margin:0;">Frutamix#1 — Iniciar sesión</h2>
+    <div class="muted">Ingresa tu usuario y contraseña para abrir el turno.</div>
+    <label>Usuario
+      <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Maria o Admin" />
+    </label>
+    <label>Contraseña
+      <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
+    </label>
+    <button type="button" class="btn-green" id="loginBtn">Entrar</button>
+    <div class="status-msg" id="loginStatus"></div>
+  </section>
+
+  <div class="wrap hidden" id="appView">
     <header class="topbar">
       <div>
         <h1>Frutamix#1 — Punto de venta</h1>
-        <div class="muted" id="configNotice">Configura tu URL y anon key de Supabase en el script.</div>
+        <div class="muted" id="sessionInfo">Sesión activa</div>
       </div>
       <div class="controls">
         <label>Caja:
@@ -88,16 +113,12 @@
             <option value="Caja #2">Caja #2</option>
           </select>
         </label>
-        <label>Cajero:
-          <select id="cajeroSelect">
-            <option value="María">María</option>
-            <option value="Oscar">Oscar</option>
-          </select>
-        </label>
         <label>Tasa C$/$:
           <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
         </label>
-        <a class="btn btn-secondary" href="anulacion.html">Panel anulación</a>
+        <a class="btn btn-secondary hidden" id="anulacionLink" href="anulacion.html">Panel anulación</a>
+        <button type="button" class="btn-orange" id="toggleCierreBtn">Cerrar caja</button>
+        <button type="button" class="btn-secondary" id="logoutBtn">Salir</button>
       </div>
     </header>
 
@@ -133,8 +154,11 @@
       </aside>
     </div>
 
-    <section class="panel">
-      <h2 style="margin: 0;">Cierre de caja a ciegas</h2>
+    <section class="panel hidden" id="cierrePanel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2 style="margin: 0;">Cierre de caja a ciegas</h2>
+        <button type="button" class="btn-secondary" id="ocultarCierreBtn">Ocultar</button>
+      </div>
       <div class="muted">Declara el conteo físico del turno. Por control interno, el sistema no muestra totales esperados ni diferencias aquí.</div>
       <div class="blind-grid">
         <label>Efectivo contado (C$)
@@ -174,7 +198,7 @@
             <th>Total C$</th>
             <th>Vuelto</th>
             <th>Estado</th>
-            <th>Acción</th>
+            <th class="admin-only hidden">Acción</th>
           </tr>
         </thead>
         <tbody id="invoicesBody">
@@ -188,6 +212,12 @@
   <script>
     const SUPABASE_URL = "TU_SUPABASE_URL";
     const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
+
+    // Reemplaza por validación en servidor/Supabase Auth antes de producción
+    const USUARIOS_DEMO = {
+      maria: { nombre: "María", pass: "1234", rol: "cajero" },
+      oscar: { nombre: "Oscar", pass: "2026", rol: "admin" }
+    };
 
     const CATALOGO_FRUTAMIX = {
       categorias: [
@@ -234,11 +264,58 @@
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
 
-    if (sb) document.getElementById("configNotice").textContent = "Conectado a Supabase · Control ciego activo";
-
+    let sesion = null;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let pedido = [];
     let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+
+    function aplicarPermisos() {
+      const esAdmin = sesion?.rol === "admin";
+      document.getElementById("anulacionLink").classList.toggle("hidden", !esAdmin);
+      document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !esAdmin));
+      document.getElementById("sessionInfo").textContent =
+        `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
+    }
+
+    document.getElementById("loginBtn").onclick = async () => {
+      const userKey = document.getElementById("loginUser").value.trim().toLowerCase();
+      const pass = document.getElementById("loginPass").value;
+      const status = document.getElementById("loginStatus");
+      const found = USUARIOS_DEMO[userKey];
+
+      if (!found || found.pass !== pass) {
+        status.textContent = "Usuario o contraseña incorrectos.";
+        return;
+      }
+
+      sesion = { nombre: found.nombre, rol: found.rol };
+      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
+      status.textContent = "";
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      aplicarPermisos();
+      renderTabs();
+      renderProducts();
+      renderOrder();
+      renderPayments();
+      await loadInvoices();
+      await cargarCatalogoDesdeSupabase();
+    };
+
+    document.getElementById("logoutBtn").onclick = () => {
+      sesion = null;
+      sessionStorage.removeItem("frutamix_sesion");
+      document.getElementById("cierrePanel").classList.add("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+    };
+
+    document.getElementById("toggleCierreBtn").onclick = () => {
+      document.getElementById("cierrePanel").classList.toggle("hidden");
+    };
+    document.getElementById("ocultarCierreBtn").onclick = () => {
+      document.getElementById("cierrePanel").classList.add("hidden");
+    };
 
     function getTasa() {
       const val = parseFloat(document.getElementById("tasaInput").value);
@@ -313,10 +390,7 @@
       updateTotals();
     }
 
-    window.removeItem = function(idx) {
-      pedido.splice(idx, 1);
-      renderOrder();
-    };
+    window.removeItem = (idx) => { pedido.splice(idx, 1); renderOrder(); };
 
     function renderPayments() {
       const cont = document.getElementById("paymentsList");
@@ -358,10 +432,7 @@
     function updateTotals() {
       const tasa = getTasa();
       const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      const cubiertoC = pagos.reduce((acc, p) => {
-        const m = parseFloat(p.monto) || 0;
-        return acc + (p.moneda === "$" ? m * tasa : m);
-      }, 0);
+      const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       const diff = cubiertoC - totalC;
       document.getElementById("totalCordobas").textContent = `${totalC.toFixed(2)} C$`;
       document.getElementById("totalDolares").textContent = `${(totalC / tasa).toFixed(2)} $`;
@@ -388,15 +459,13 @@
       const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       if (cubiertoC < totalC) { status.textContent = "El monto cubierto es menor al total."; return; }
 
-      const caja = document.getElementById("cajaSelect").value;
-      const cajero = document.getElementById("cajeroSelect").value;
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
       const metodosTexto = pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
 
       const { error } = await sb.from("facturas").insert({
         correlativo,
-        caja,
-        cajero,
+        caja: document.getElementById("cajaSelect").value,
+        cajero: sesion.nombre,
         pago: metodosTexto,
         total: Number(totalC.toFixed(2)),
         vuelto: Number((cubiertoC - totalC).toFixed(2)),
@@ -404,10 +473,7 @@
         detalle: pedido
       });
 
-      if (error) {
-        status.textContent = `Error al facturar: ${error.message}`;
-        return;
-      }
+      if (error) { status.textContent = `Error al facturar: ${error.message}`; return; }
       status.textContent = `Factura ${correlativo} registrada.`;
       pedido = [];
       pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
@@ -420,28 +486,19 @@
       const status = document.getElementById("cierreStatus");
       if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
 
-      const efectivoCordobas = parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0;
-      const efectivoDolares = parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0;
-      const transferencias = parseFloat(document.getElementById("cierreTransferencias").value) || 0;
-      const tarjetas = parseFloat(document.getElementById("cierreTarjetas").value) || 0;
-      const nota = document.getElementById("cierreNota").value.trim() || null;
-
       const { error } = await sb.from("cierres_caja").insert({
         caja: document.getElementById("cajaSelect").value,
-        cajero: document.getElementById("cajeroSelect").value,
+        cajero: sesion.nombre,
         tasa_cambio: getTasa(),
-        efectivo_cordobas: efectivoCordobas,
-        efectivo_dolares: efectivoDolares,
-        transferencias_cordobas: transferencias,
-        tarjetas_cordobas: tarjetas,
-        observacion: nota,
+        efectivo_cordobas: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
+        efectivo_dolares: parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0,
+        transferencias_cordobas: parseFloat(document.getElementById("cierreTransferencias").value) || 0,
+        tarjetas_cordobas: parseFloat(document.getElementById("cierreTarjetas").value) || 0,
+        observacion: document.getElementById("cierreNota").value.trim() || null,
         modo: "ciego"
       });
 
-      if (error) {
-        status.textContent = `Error al enviar cierre: ${error.message}`;
-        return;
-      }
+      if (error) { status.textContent = `Error al enviar cierre: ${error.message}`; return; }
 
       ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
         .forEach((id) => { document.getElementById(id).value = ""; });
@@ -462,7 +519,8 @@
 
       for (const row of data) {
         const sku = (row.sku || "").toUpperCase();
-        const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
+        const esCrema = sku.startsWith("FCR-");
+        const targetMap = esCrema ? cremaMap : chileMap;
         const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
         const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
 
@@ -471,13 +529,14 @@
       }
 
       CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
-      CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
+      if (cremaMap.size) CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
       renderTabs();
       renderProducts();
     }
 
     async function loadInvoices() {
       const body = document.getElementById("invoicesBody");
+      const esAdmin = sesion?.rol === "admin";
       if (!sb) { body.innerHTML = `<tr><td colspan="8" class="muted">Configura Supabase para ver facturas.</td></tr>`; return; }
 
       const { data, error } = await sb
@@ -498,7 +557,7 @@
           <td>${Number(f.total || 0).toFixed(2)}</td>
           <td>${Number(f.vuelto || 0).toFixed(2)}</td>
           <td>${f.estado ?? "emitida"}</td>
-          <td>
+          <td class="admin-only ${esAdmin ? "" : "hidden"}">
             ${f.estado === "anulada"
               ? `<span class="muted">Anulada</span>`
               : `<button type="button" class="btn-orange" onclick="anularFactura(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
@@ -507,28 +566,33 @@
       `).join("");
     }
 
-    window.anularFactura = async function(id, correlativo) {
-      if (!sb) return;
+    window.anularFactura = async (id, correlativo) => {
+      if (!sb || sesion?.rol !== "admin") return;
       const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación en caja";
       const { error } = await sb
         .from("facturas")
-        .update({ estado: "anulada", anulada_por: "Oscar", motivo_anulacion: motivo })
+        .update({ estado: "anulada", anulada_por: sesion.nombre, motivo_anulacion: motivo })
         .eq("id", id);
 
-      if (error) {
-        alert(`No se pudo anular: ${error.message}`);
-        return;
-      }
+      if (error) { alert(`No se pudo anular: ${error.message}`); return; }
       await loadInvoices();
     };
 
     document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
-    renderTabs();
-    renderProducts();
-    renderOrder();
-    renderPayments();
-    loadInvoices();
-    cargarCatalogoDesdeSupabase();
+
+    const saved = sessionStorage.getItem("frutamix_sesion");
+    if (saved) {
+      sesion = JSON.parse(saved);
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      aplicarPermisos();
+      renderTabs();
+      renderProducts();
+      renderOrder();
+      renderPayments();
+      loadInvoices();
+      cargarCatalogoDesdeSupabase();
+    }
   </script>
 </body>
 </html>
