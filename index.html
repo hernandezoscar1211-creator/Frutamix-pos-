@@ -1,211 +1,53 @@
-<!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Frutamix#1 POS</title>
-  <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; }
-    h1, h2 { margin: 0 0 12px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
-    button.sec { background: #2d3748; }
-    button.warn { background: #b45309; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 16px; }
-    .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; }
-    .card small { color: #aaa; display: block; }
-    .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
-    .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #262626; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; }
-    #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
-  </style>
-</head>
-<body>
-  <h1>Frutamix#1 — Caja # 1 (Turno 2)</h1>
+async function createInvoice(total) {
+  const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
+  const payload = {
+    ...CTX,
+    numero_correlativo: correlativo,
+    correlativo,
+    total,
+    estado: 'emitida'
+  };
 
-  <div class="row">
-    <button id="btnReload" class="sec">Actualizar facturas</button>
-    <button id="btnTest">Nueva factura prueba (100)</button>
-  </div>
-  <div id="msg"></div>
+  const { error } = await supabase
+    .from('facturas')
+    .insert(payload)
+    .select();
 
-  <h2>Catálogo</h2>
-  <div id="catalog" class="grid">Cargando productos...</div>
+  if (error) {
+    console.error(error);
+    return setMsg('Error al facturar: ' + error.message, true);
+  }
 
-  <div class="cart">
-    <h2>Pedido del cliente</h2>
-    <div id="cartItems">Sin productos agregados.</div>
-    <div class="row" style="margin-top:10px; align-items:center; justify-content:space-between;">
-      <strong>Total: <span id="cartTotal">0.00</span> C$</strong>
-      <div class="row" style="margin:0;">
-        <button id="btnClear" class="sec">Limpiar</button>
-        <button id="btnCharge">Cobrar y facturar</button>
-      </div>
-    </div>
-  </div>
+  cart.clear();
+  renderCart();
+  setMsg('Creada ' + correlativo + ' por ' + Number(total).toFixed(2) + ' C$');
+  await loadInvoices();
+}
 
-  <h2>Facturas del turno</h2>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>Correlativo</th><th>Total C$</th><th>Estado</th><th>Acción</th></tr>
-    </thead>
-    <tbody id="invoicesBody"></tbody>
-  </table>
+async function loadInvoices() {
+  const { data, error } = await supabase
+    .from('facturas')
+    .select('id, numero_correlativo, correlativo, total, estado')
+    .eq('turno_id', CTX.turno_id)
+    .order('id', { ascending: false });
 
-  <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+  if (error) return setMsg('Error facturas: ' + error.message, true);
 
-    const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
+  const body = document.getElementById('invoicesBody');
+  body.innerHTML = (data || []).map(f => {
+    const corr = f.numero_correlativo || f.correlativo || '-';
+    return `
+      <tr>
+        <td>${f.id}</td>
+        <td>${corr}</td>
+        <td>${f.total ?? 0}</td>
+        <td>${f.estado}</td>
+        <td>${f.estado === 'emitida' ? `<button class="warn" data-annul="${f.id}">Anular</button>` : '-'}</td>
+      </tr>
+    `;
+  }).join('');
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2, turno_id: 2 };
-
-    let products = [];
-    const cart = new Map();
-
-    const $msg = document.getElementById('msg');
-    const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
-
-    function renderCatalog() {
-      const el = document.getElementById('catalog');
-      if (!products.length) { el.textContent = 'No hay productos activos.'; return; }
-      el.innerHTML = products.map(p => `
-        <div class="card">
-          <strong>${p.nombre}</strong>
-          <small>${p.sku} · ${Number(p.precio_cordobas).toFixed(2)} C$</small>
-          <button style="margin-top:8px;width:100%" data-add="${p.id}">+ Agregar</button>
-        </div>
-      `).join('');
-      el.querySelectorAll('[data-add]').forEach(btn => {
-        btn.onclick = () => addToCart(Number(btn.dataset.add));
-      });
-    }
-
-    function addToCart(id) {
-      const prod = products.find(p => p.id === id);
-      if (!prod) return;
-      const item = cart.get(id) || { prod, qty: 0 };
-      item.qty += 1;
-      cart.set(id, item);
-      renderCart();
-    }
-
-    function changeQty(id, delta) {
-      const item = cart.get(id);
-      if (!item) return;
-      item.qty += delta;
-      if (item.qty <= 0) cart.delete(id);
-      renderCart();
-    }
-
-    function getTotal() {
-      let sum = 0;
-      for (const { prod, qty } of cart.values()) sum += Number(prod.precio_cordobas) * qty;
-      return sum;
-    }
-
-    function renderCart() {
-      const el = document.getElementById('cartItems');
-      if (!cart.size) {
-        el.textContent = 'Sin productos agregados.';
-        document.getElementById('cartTotal').textContent = '0.00';
-        return;
-      }
-      el.innerHTML = [...cart.values()].map(({ prod, qty }) => `
-        <div class="cart-item">
-          <div>
-            <strong>${prod.nombre}</strong><br>
-            <small>${qty} × ${Number(prod.precio_cordobas).toFixed(2)} C$</small>
-          </div>
-          <div class="row" style="margin:0;">
-            <button class="sec" data-dec="${prod.id}">-</button>
-            <button class="sec" data-inc="${prod.id}">+</button>
-          </div>
-        </div>
-      `).join('');
-      el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => changeQty(Number(b.dataset.dec), -1));
-      el.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => changeQty(Number(b.dataset.inc), 1));
-      document.getElementById('cartTotal').textContent = getTotal().toFixed(2);
-    }
-
-    async function loadProducts() {
-      const { data, error } = await supabase
-        .from('productos')
-        .select('id, sku, nombre, precio_cordobas')
-        .eq('activo', true)
-        .order('id');
-      if (error) return setMsg('Error catálogo: ' + error.message, true);
-      products = data || [];
-      renderCatalog();
-    }
-
-    async function createInvoice(total) {
-      const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
-      const { error } = await supabase.from('facturas').insert({
-        ...CTX,
-        correlativo,
-        total,
-        estado: 'emitida'
-      });
-      if (error) return setMsg('Error al facturar: ' + error.message, true);
-      cart.clear();
-      renderCart();
-      setMsg('Creada ' + correlativo + ' por ' + total.toFixed(2) + ' C$');
-      await loadInvoices();
-    }
-
-    async function loadInvoices() {
-      const { data, error } = await supabase
-        .from('facturas')
-        .select('id, correlativo, total, estado')
-        .eq('turno_id', CTX.turno_id)
-        .order('id', { ascending: false });
-      if (error) return setMsg('Error facturas: ' + error.message, true);
-      const body = document.getElementById('invoicesBody');
-      body.innerHTML = (data || []).map(f => `
-        <tr>
-          <td>${f.id}</td>
-          <td>${f.correlativo}</td>
-          <td>${f.total}</td>
-          <td>${f.estado}</td>
-          <td>${f.estado === 'emitida' ? `<button class="warn" data-annul="${f.id}">Anular</button>` : '-'}</td>
-        </tr>
-      `).join('');
-      body.querySelectorAll('[data-annul]').forEach(btn => {
-        btn.onclick = () => annulInvoice(Number(btn.dataset.annul));
-      });
-    }
-
-    async function annulInvoice(facturaId) {
-      const codigo = prompt('Código supervisor:', '01');
-      if (!codigo) return;
-      const pin = prompt('PIN supervisor:');
-      if (!pin) return;
-      const motivo = prompt('Motivo de anulación:', 'Error de digitación') || 'Anulación POS';
-      const { error } = await supabase.rpc('anular_factura', {
-        p_factura_id: facturaId,
-        p_codigo_supervisor: codigo,
-        p_pin: pin,
-        p_motivo: motivo
-      });
-      if (error) return setMsg('Error al anular: ' + error.message, true);
-      setMsg('Factura #' + facturaId + ' anulada.');
-      await loadInvoices();
-    }
-
-    document.getElementById('btnReload').onclick = loadInvoices;
-    document.getElementById('btnClear').onclick = () => { cart.clear(); renderCart(); };
-    document.getElementById('btnTest').onclick = () => createInvoice(100);
-    document.getElementById('btnCharge').onclick = () => {
-      const total = getTotal();
-      if (total <= 0) return setMsg('Agrega al menos un producto.', true);
-      createInvoice(total);
-    };
-
-    await loadProducts();
-    await loadInvoices();
-  </script>
-</body>
-</html>
+  body.querySelectorAll('[data-annul]').forEach(btn => {
+    btn.onclick = () => annulInvoice(Number(btn.dataset.annul));
+  });
+}
