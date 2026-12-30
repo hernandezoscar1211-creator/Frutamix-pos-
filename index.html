@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frutamix#1 POS</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; background: #111; color: #eee; }
+    button, input { padding: 8px 10px; margin: 4px 0; border-radius: 6px; border: 1px solid #444; background: #1e1e1e; color: #fff; }
+    button { cursor: pointer; background: #1f7a4c; border: none; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { border-bottom: 1px solid #333; padding: 8px; text-align: left; }
+    dialog { background: #1b1b1b; color: #fff; border: 1px solid #555; border-radius: 10px; padding: 16px; }
+  </style>
+</head>
+<body>
+  <h2>Frutamix#1 — Caja # 1 (Turno 2)</h2>
+  <button id="btnReload">Actualizar facturas</button>
+  <button id="btnNueva">Nueva factura prueba</button>
+  <p id="msg"></p>
+
+  <table>
+    <thead><tr><th>ID</th><th>Correlativo</th><th>Total C$</th><th>Estado</th><th>Acción</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <dialog id="dlg">
+    <h3>Anular factura #<span id="dlgId"></span></h3>
+    <input id="cod" placeholder="Código (ej. 01)" value="01" /><br />
+    <input id="pin" type="password" placeholder="PIN" /><br />
+    <input id="motivo" placeholder="Motivo de anulación" /><br />
+    <button id="btnConfirmar">Confirmar anulación</button>
+    <button id="btnCancelar" type="button">Cancelar</button>
+  </dialog>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'TU_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'TU_SUPABASE_ANON_KEY';
+    const TURNO_ID = 2;
+    const SUCURSAL_ID = 2;
+    const CAJA_ID = 1;
+    const CAJERO_ID = 2;
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const rowsEl = document.getElementById('rows');
+    const msgEl = document.getElementById('msg');
+    const dlg = document.getElementById('dlg');
+    let facturaActiva = null;
+
+    const setMsg = (t) => { msgEl.textContent = t; };
+
+    async function cargarFacturas() {
+      const { data, error } = await supabase
+        .from('facturas')
+        .select('id, numero_correlativo, total_cordobas, estado')
+        .eq('turno_id', TURNO_ID)
+        .order('id', { ascending: false });
+      if (error) return setMsg(error.message);
+      rowsEl.innerHTML = (data || []).map(f => `
+        <tr>
+          <td>${f.id}</td>
+          <td>${f.numero_correlativo}</td>
+          <td>${f.total_cordobas}</td>
+          <td>${f.estado}</td>
+          <td>${f.estado !== 'anulada' ? `<button data-id="${f.id}">Anular</button>` : '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('btnNueva').onclick = async () => {
+      const corr = 'FM1-' + Date.now().toString().slice(-4);
+      const { error } = await supabase.from('facturas').insert({
+        sucursal_id: SUCURSAL_ID, caja_id: CAJA_ID, cajero_id: CAJERO_ID,
+        turno_id: TURNO_ID, numero_correlativo: corr, total_cordobas: 100, estado: 'emitida'
+      });
+      setMsg(error ? error.message : `Creada ${corr}`);
+      cargarFacturas();
+    };
+
+    rowsEl.onclick = (e) => {
+      const id = e.target.dataset?.id;
+      if (!id) return;
+      facturaActiva = Number(id);
+      document.getElementById('dlgId').textContent = facturaActiva;
+      document.getElementById('pin').value = '';
+      document.getElementById('motivo').value = '';
+      dlg.showModal();
+    };
+
+    document.getElementById('btnCancelar').onclick = () => dlg.close();
+    document.getElementById('btnConfirmar').onclick = async () => {
+      const { data, error } = await supabase.rpc('anular_factura', {
+        p_factura_id: facturaActiva,
+        p_codigo_vendedor: document.getElementById('cod').value.trim(),
+        p_pin: document.getElementById('pin').value.trim(),
+        p_motivo: document.getElementById('motivo').value.trim(),
+        p_turno_id: TURNO_ID
+      });
+      if (error) return setMsg(error.message);
+      dlg.close();
+      setMsg(`Anulada factura #${data?.factura_id ?? facturaActiva}`);
+      cargarFacturas();
+    };
+
+    document.getElementById('btnReload').onclick = cargarFacturas;
+    cargarFacturas();
+  </script>
+</body>
+</html>
