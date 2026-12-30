@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Panel de Anulación — Frutamix#1</title>
+  <style>
+    html, body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .box, .panel { max-width: 920px; margin: 0 auto 16px; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 16px; }
+    .login-box { max-width: 380px; margin: 48px auto; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    input, select { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; }
+    button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+    button.warn { background: #b45309; }
+    button.sec { background: #2d3748; }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
+    .hidden { display: none; }
+    #msg { min-height: 20px; color: #9ae6b4; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+
+  <div id="loginView" class="box login-box">
+    <h2>Panel de Anulación</h2>
+    <p style="color:#aaa; font-size:14px;">Solo usuarios autorizados (ej. Oscar).</p>
+    <input id="loginUser" type="text" placeholder="Usuario" autocomplete="username" style="width:100%; margin-bottom:10px;" />
+    <input id="loginPass" type="password" placeholder="Contraseña / PIN" autocomplete="current-password" style="width:100%; margin-bottom:10px;" />
+    <button id="btnLogin" type="button" style="width:100%">Entrar a Anulación</button>
+    <div id="loginMsg" style="color:#f87171; margin-top:10px;"></div>
+  </div>
+
+  <div id="panelView" class="hidden">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Anulación de facturas — Frutamix#1</h2>
+        <div class="row" style="margin:0;">
+          <span id="authUser" style="color:#aaa;"></span>
+          <button id="btnLogout" type="button" class="sec">Salir</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Caja:
+          <select id="cajaFilter">
+            <option value="1">Caja #1</option>
+            <option value="2" selected>Caja #2</option>
+          </select>
+        </label>
+        <label>Cajero:
+          <select id="cashierFilter">
+            <option value="María" selected>María</option>
+            <option value="Oscar">Oscar</option>
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <input id="searchCorr" type="text" placeholder="Buscar correlativo (ej. FM1-1234)" style="min-width:210px;" />
+        <button id="btnSearch" type="button">Buscar</button>
+      </div>
+
+      <div id="msg"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Caja</th><th>Correlativo</th><th>Cajero</th>
+              <th>Pago</th><th>Total C$</th><th>Estado</th><th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="rowsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const norm = (v = '') => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const AUTH_USERS = [
+      { id: 2, name: 'Oscar', key: 'oscar', pin: '2212', canAnnul: true },
+      { id: 3, name: 'María', key: 'maria', pin: '1211', canAnnul: false }
+    ];
+
+    let authSession = null;
+    const setMsg = (t, err = false) => {
+      const el = document.getElementById('msg');
+      el.style.color = err ? '#feb2b2' : '#9ae6b4';
+      el.textContent = t;
+    };
+
+    async function searchInvoices() {
+      const cajaId = Number(document.getElementById('cajaFilter').value);
+      const cashier = document.getElementById('cashierFilter').value;
+      const corr = document.getElementById('searchCorr').value.trim();
+
+      let q = supabase.from('facturas')
+        .select('id, caja_id, numero_correlativo, correlativo, usuario_login, metodo_pago, total, total_cordobas, estado')
+        .eq('caja_id', cajaId)
+        .order('id', { ascending: false })
+        .limit(50);
+
+      if (cashier) q = q.eq('usuario_login', cashier);
+      if (corr) q = q.ilike('numero_correlativo', `%${corr}%`);
+
+      const { data, error } = await q;
+      if (error) return setMsg('Error al buscar: ' + error.message, true);
+
+      const rows = data || [];
+      document.getElementById('rowsBody').innerHTML = rows.length ? rows.map(r => {
+        const totalC = Number(r.total_cordobas ?? r.total ?? 0).toFixed(2);
+        const btn = r.estado === 'emitida'
+          ? `<button type="button" class="warn" data-id="${r.id}">Anular</button>`
+          : '-';
+        return `<tr>
+          <td>${r.id}</td>
+          <td>Caja #${r.caja_id}</td>
+          <td>${r.numero_correlativo || r.correlativo || '-'}</td>
+          <td>${r.usuario_login || '-'}</td>
+          <td>${r.metodo_pago || '-'}</td>
+          <td>${totalC}</td>
+          <td>${r.estado}</td>
+          <td>${btn}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="8" style="color:#aaa;">No hay facturas con ese filtro.</td></tr>';
+
+      document.querySelectorAll('[data-id]').forEach(b => {
+        b.onclick = () => annulInvoice(Number(b.dataset.id));
+      });
+    }
+
+    async function annulInvoice(facturaId) {
+      if (!authSession?.canAnnul) return setMsg('Usuario sin permiso para anular.', true);
+      const motivo = prompt('Motivo de anulación:', 'Error de digitación del cajero');
+      if (!motivo) return;
+
+      const { error } = await supabase.rpc('anular_factura', {
+        p_factura_id: facturaId,
+        p_codigo_vendedor: String(authSession.id),
+        p_pin: authSession.pin,
+        p_motivo: `${motivo.trim()} (Autorizado por ${authSession.name})`
+      });
+
+      if (error) {
+        const { error: updErr } = await supabase.from('facturas')
+          .update({ estado: 'anulada' })
+          .eq('id', facturaId);
+        if (updErr) return setMsg('No se pudo anular: ' + error.message, true);
+      }
+
+      setMsg(`Factura #${facturaId} anulada por ${authSession.name}.`);
+      await searchInvoices();
+    }
+
+    document.getElementById('btnLogin').onclick = async () => {
+      const u = norm(document.getElementById('loginUser').value);
+      const p = String(document.getElementById('loginPass').value || '').trim();
+      const match = AUTH_USERS.find(x => x.key === u && x.pin === p);
+      if (!match) return (document.getElementById('loginMsg').textContent = 'Credenciales inválidas.');
+      if (!match.canAnnul) return (document.getElementById('loginMsg').textContent = `${match.name} no está autorizada para anular facturas.`);
+
+      authSession = match;
+      document.getElementById('authUser').textContent = `Autoriza: ${match.name}`;
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('panelView').classList.remove('hidden');
+      await searchInvoices();
+    };
+
+    document.getElementById('btnLogout').onclick = () => {
+      authSession = null;
+      document.getElementById('loginPass').value = '';
+      document.getElementById('panelView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+    };
+
+    document.getElementById('btnSearch').onclick = searchInvoices;
+  </script>
+</body>
+</html>
