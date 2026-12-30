@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Frutamix#1 — POS</title>
+  <title>Frutamix#1 — POS y Reportes Z</title>
   <style>
     :root {
       --bg: #0d1017;
@@ -47,11 +47,11 @@
     }
     .topbar h1 { margin: 0; font-size: 1.2rem; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input, button, a.btn {
+    select, input, button {
       border-radius: 9px; border: 1px solid var(--border); padding: 9px 12px;
-      font-size: 0.95rem; color: var(--text); background: var(--card); text-decoration: none;
+      font-size: 0.95rem; color: var(--text); background: var(--card);
     }
-    button, a.btn { cursor: pointer; font-weight: 600; transition: transform 0.12s ease; display: inline-flex; align-items: center; }
+    button { cursor: pointer; font-weight: 600; transition: transform 0.12s ease; }
     button:active { transform: scale(0.98); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-green { background: var(--green); border-color: transparent; }
@@ -66,19 +66,14 @@
     .panel {
       background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
     }
-
     .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 13px; margin-top: 14px; }
     .prod-card {
       position: relative; overflow: hidden;
       background: linear-gradient(165deg, rgba(255, 255, 255, 0.04), rgba(15, 19, 28, 0.92)), var(--card);
       border: 1px solid var(--border); border-radius: 14px; padding: 14px;
       display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
     }
-    .prod-card::before {
-      content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
-      background: var(--prod-accent, var(--chile));
-    }
+    .prod-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--prod-accent, var(--chile)); }
     .prod-card.cat-chile { --prod-accent: var(--chile); }
     .prod-card.cat-crema { --prod-accent: var(--crema); }
     .prod-badge {
@@ -96,7 +91,6 @@
       background: rgba(31, 138, 76, 0.22); border: 1px solid rgba(74, 222, 128, 0.35); color: #ecfdf5;
     }
     .variants button:hover:not(:disabled) { background: var(--green); border-color: transparent; }
-
     .order-item {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem;
@@ -110,7 +104,6 @@
     .diff-faltante { color: #ff6b6b; font-weight: 700; }
     .diff-ok { color: #4ade80; font-weight: 700; }
     .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-
     .steps-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
     .step-pill {
       padding: 6px 12px; border-radius: 999px; font-size: 0.84rem; font-weight: 700;
@@ -118,15 +111,11 @@
     }
     .step-pill.active { background: var(--accent); color: #fff; border-color: transparent; }
     .step-pill.done { background: rgba(31, 138, 76, 0.25); color: #86efac; border-color: rgba(74, 222, 128, 0.4); }
-
-    .blind-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px;
-    }
+    .blind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px; }
     .z-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
     .z-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
     .z-card h4 { margin: 0 0 8px; font-size: 0.95rem; }
     .z-line { display: flex; justify-content: space-between; font-size: 0.88rem; padding: 3px 0; }
-
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
     .muted { color: var(--muted); }
@@ -160,12 +149,8 @@
 <body>
   <section id="loginView" class="login-box">
     <h2 style="margin:0;">Frutamix#1 — Iniciar sesión</h2>
-    <label>Usuario
-      <input id="loginUser" type="text" autocomplete="off" />
-    </label>
-    <label>Contraseña
-      <input id="loginPass" type="password" autocomplete="off" />
-    </label>
+    <label>Usuario <input id="loginUser" type="text" autocomplete="off" /></label>
+    <label>Contraseña <input id="loginPass" type="password" autocomplete="off" /></label>
     <button type="button" class="btn-green" id="loginBtn">Entrar</button>
     <div class="status-msg" id="loginStatus"></div>
   </section>
@@ -183,7 +168,7 @@
       <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
     </label>
     <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura y abrir POS</button>
-    <a class="btn btn-secondary" href="reportes-z.html" style="justify-content:center;">Registro de reportes</a>
+    <button type="button" class="btn-secondary" id="openingReportesBtn">Registro de reportes</button>
     <button type="button" class="btn-secondary" id="openingLogoutBtn">Salir</button>
     <div class="status-msg" id="openingStatus"></div>
   </section>
@@ -196,16 +181,14 @@
       </div>
       <div class="controls">
         <span id="registerStateBadge" class="badge-open">Abierta</span>
-        <label>Tasa C$/$:
-          <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
-        </label>
+        <label>Tasa C$/$: <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" /></label>
         <button type="button" class="btn-red" id="closeRegisterBtn">Close</button>
-        <a class="btn btn-secondary" href="reportes-z.html">Registro de reportes</a>
+        <button type="button" class="btn-secondary" id="openReportesBtn">Registro de reportes</button>
         <button type="button" class="btn-secondary" id="logoutBtn">Salir</button>
       </div>
     </header>
 
-    <div class="grid-pos">
+    <div id="posSection" class="grid-pos">
       <section class="panel">
         <div class="tabs" id="categoryTabs"></div>
         <div class="products" id="productsGrid"></div>
@@ -242,69 +225,68 @@
         <h2 style="margin: 0;">Close — <span id="cierreCajaLabel"></span></h2>
         <button type="button" class="btn-secondary" id="ocultarCierreBtn">Ocultar</button>
       </div>
-
       <div class="steps-bar">
         <span id="pillStep1" class="step-pill done">Paso 1: Apertura</span>
         <span id="pillStep2" class="step-pill active">Paso 2: Ingreso de ventas</span>
         <span id="pillStep3" class="step-pill">Paso 3: Reporte Z</span>
       </div>
-
       <div id="cierrePaso2Box">
-        <div class="muted">Cierre a ciegas: ingresa tu conteo de ventas del turno. No se muestra comparación hasta confirmar.</div>
+        <div class="muted">Cierre a ciegas: ingresa tu conteo de ventas del turno.</div>
         <div class="blind-grid">
-          <label>Ventas efectivo Córdobas (C$)
-            <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" />
-          </label>
-          <label>Ventas efectivo Dólares ($)
-            <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" />
-          </label>
-          <label>Transferencia BAC (C$)
-            <input id="cierreBankBac" type="number" step="0.01" min="0" />
-          </label>
-          <label>Transferencia LAFISE (C$)
-            <input id="cierreBankLafise" type="number" step="0.01" min="0" />
-          </label>
-          <label>Transferencia BAMPRO (C$)
-            <input id="cierreBankBampro" type="number" step="0.01" min="0" />
-          </label>
-          <label>Observación del turno
-            <input id="cierreNota" type="text" />
-          </label>
+          <label>Ventas efectivo Córdobas (C$) <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" /></label>
+          <label>Ventas efectivo Dólares ($) <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" /></label>
+          <label>Transferencia BAC (C$) <input id="cierreBankBac" type="number" step="0.01" min="0" /></label>
+          <label>Transferencia LAFISE (C$) <input id="cierreBankLafise" type="number" step="0.01" min="0" /></label>
+          <label>Transferencia BAMPRO (C$) <input id="cierreBankBampro" type="number" step="0.01" min="0" /></label>
+          <label>Observación del turno <input id="cierreNota" type="text" /></label>
         </div>
         <div class="actions">
           <button type="button" class="btn-orange" id="enviarCierreBtn">Confirmar cierre y generar Reporte Z (1 sola vez)</button>
         </div>
       </div>
-
       <div id="cierrePaso3Box" class="hidden">
         <div class="muted" id="zHeaderInfo"></div>
         <div id="zCardsGrid" class="z-grid"></div>
         <h3 style="margin:14px 0 6px;">Movimientos generados en el turno</h3>
         <table>
           <thead>
-            <tr>
-              <th>Correlativo</th>
-              <th>Cajero</th>
-              <th>Facturado C$</th>
-              <th>Facturado $</th>
-              <th>Transferencia</th>
-              <th>Banco</th>
-              <th>Estado</th>
-            </tr>
+            <tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr>
           </thead>
           <tbody id="zMovimientosBody"></tbody>
         </table>
         <div class="actions">
           <button type="button" class="btn-orange" id="descargarPdfZBtn">Guardar Reporte Z en PDF</button>
-          <a class="btn btn-secondary" href="reportes-z.html">Ver Registro de reportes</a>
+          <button type="button" class="btn-secondary" id="zIrReportesBtn">Ver Registro de reportes</button>
           <button type="button" class="btn-green" id="finalizarTurnoBtn">Finalizar turno y volver a Open</button>
         </div>
       </div>
-
       <div class="status-msg" id="cierreStatus"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel hidden" id="reportesSection">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;">Registro de reportes (Z)</h2>
+          <div id="reportesAuthInfo" class="muted"></div>
+        </div>
+        <div class="controls">
+          <select id="filtroCajaReportes">
+            <option value="">Todas las cajas</option>
+            <option value="Caja #1">Caja #1</option>
+            <option value="Caja #2">Caja #2</option>
+          </select>
+          <button type="button" class="btn-green" id="volverPosBtn">Volver al POS</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>PDF</th></tr>
+        </thead>
+        <tbody id="reportesBody"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" id="invoicesSection">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <h2 style="margin: 0;">Facturas</h2>
         <div class="controls">
@@ -315,22 +297,27 @@
       </div>
       <table>
         <thead>
-          <tr>
-            <th>Correlativo</th>
-            <th>Caja</th>
-            <th>Cajero</th>
-            <th>Pago</th>
-            <th>Total C$</th>
-            <th>Vuelto</th>
-            <th>Estado</th>
-            <th>Ticket</th>
-          </tr>
+          <tr><th>Correlativo</th><th>Caja</th><th>Cajero</th><th>Pago</th><th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Ticket</th></tr>
         </thead>
         <tbody id="invoicesBody">
           <tr><td colspan="8" class="muted">Cargando facturas...</td></tr>
         </tbody>
       </table>
     </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="adminAuthModal">
+    <div class="modal-card">
+      <h2 style="margin:0 0 6px;">Acceso a Registro de reportes</h2>
+      <div class="muted" style="margin-bottom:10px;">Solo Oscar o María con su contraseña.</div>
+      <label>Usuario <input id="adminUserInput" type="text" autocomplete="off" /></label>
+      <label style="margin-top:8px;">Contraseña <input id="adminPassInput" type="password" autocomplete="off" /></label>
+      <div class="actions">
+        <button type="button" class="btn-green" id="confirmAdminBtn">Validar acceso</button>
+        <button type="button" class="btn-secondary" id="cancelAdminBtn">Cancelar</button>
+      </div>
+      <div class="status-msg" id="adminAuthErr" style="color:#ff6b6b;"></div>
+    </div>
   </div>
 
   <div class="modal-backdrop hidden" id="ticketModal">
@@ -349,7 +336,6 @@
   <script>
     const SUPABASE_URL = "https://eqgvfjnlethbtneifgpk.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G";
-
     const STORAGE_FACTURAS = "frutamix_facturas_local_v1";
     const STORAGE_CIERRES = "frutamix_cierres_local_v1";
     const STORAGE_CAJAS = "frutamix_cajas_estado_v1";
@@ -358,7 +344,7 @@
 
     const USUARIOS = {
       oscar: { nombre: "Oscar", pass: "2212", rol: "admin" },
-      maria: { nombre: "Maria", pass: "1211", rol: "cajero" }
+      maria: { nombre: "Maria", pass: "1211", rol: "admin" }
     };
 
     const CATALOGO_FRUTAMIX = {
@@ -367,81 +353,32 @@
           id: "fruta-con-chile",
           titulo: "Fruta con chile",
           productos: [
-            { nombre: "Guayaba con chile", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
-            ]},
-            { nombre: "Mango con chile", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
-            ]},
-            { nombre: "Pera con chile", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
-            ]},
-            { nombre: "Mamón con chile", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
-            ]},
-            { nombre: "Piña con chile", variantes: [
-              { tamano: "Pequeño", precio: 60 },
-              { tamano: "Mediano", precio: 100 },
-              { tamano: "Grande", precio: 150 }
-            ]}
+            { nombre: "Guayaba con chile", variantes: [{ tamano: "Pequeño", precio: 60 }, { tamano: "Mediano", precio: 100 }, { tamano: "Grande", precio: 150 }] },
+            { nombre: "Mango con chile", variantes: [{ tamano: "Pequeño", precio: 60 }, { tamano: "Mediano", precio: 100 }, { tamano: "Grande", precio: 150 }] },
+            { nombre: "Pera con chile", variantes: [{ tamano: "Pequeño", precio: 60 }, { tamano: "Mediano", precio: 100 }, { tamano: "Grande", precio: 150 }] },
+            { nombre: "Mamón con chile", variantes: [{ tamano: "Pequeño", precio: 60 }, { tamano: "Mediano", precio: 100 }, { tamano: "Grande", precio: 150 }] },
+            { nombre: "Piña con chile", variantes: [{ tamano: "Pequeño", precio: 60 }, { tamano: "Mediano", precio: 100 }, { tamano: "Grande", precio: 150 }] }
           ]
         },
         {
           id: "fruta-con-crema",
           titulo: "Fruta con crema",
           productos: [
-            { nombre: "Fresas con crema", variantes: [
-              { tamano: "Pequeño", precio: 120 },
-              { tamano: "Mediano", precio: 180 },
-              { tamano: "Grande", precio: 200 }
-            ]},
-            { nombre: "Uvas con crema", variantes: [
-              { tamano: "Pequeño", precio: 120 },
-              { tamano: "Mediano", precio: 180 },
-              { tamano: "Grande", precio: 200 }
-            ]},
-            { nombre: "Manzanas con crema", variantes: [
-              { tamano: "Pequeño", precio: 120 },
-              { tamano: "Mediano", precio: 180 },
-              { tamano: "Grande", precio: 200 }
-            ]},
-            { nombre: "Moras con crema", variantes: [
-              { tamano: "Pequeño", precio: 120 },
-              { tamano: "Mediano", precio: 180 },
-              { tamano: "Grande", precio: 200 }
-            ]},
-            { nombre: "Arándanos con crema", variantes: [
-              { tamano: "Pequeño", precio: 120 },
-              { tamano: "Mediano", precio: 180 },
-              { tamano: "Grande", precio: 200 }
-            ]}
+            { nombre: "Fresas con crema", variantes: [{ tamano: "Pequeño", precio: 120 }, { tamano: "Mediano", precio: 180 }, { tamano: "Grande", precio: 200 }] },
+            { nombre: "Uvas con crema", variantes: [{ tamano: "Pequeño", precio: 120 }, { tamano: "Mediano", precio: 180 }, { tamano: "Grande", precio: 200 }] },
+            { nombre: "Manzanas con crema", variantes: [{ tamano: "Pequeño", precio: 120 }, { tamano: "Mediano", precio: 180 }, { tamano: "Grande", precio: 200 }] },
+            { nombre: "Moras con crema", variantes: [{ tamano: "Pequeño", precio: 120 }, { tamano: "Mediano", precio: 180 }, { tamano: "Grande", precio: 200 }] },
+            { nombre: "Arándanos con crema", variantes: [{ tamano: "Pequeño", precio: 120 }, { tamano: "Mediano", precio: 180 }, { tamano: "Grande", precio: 200 }] }
           ]
         }
       ]
     };
 
-    function crearPagoVacio() {
-      return { metodo: "Efectivo", moneda: "C$", banco: "BAC", monto: "" };
-    }
-
-    function crearCajaVacia() {
-      return {
-        abierta: false,
-        fondoInicial: 500,
-        aperturaAt: null,
-        zEmitido: false,
-        pedido: [],
-        pagos: [crearPagoVacio()]
-      };
-    }
+    const crearPagoVacio = () => ({ metodo: "Efectivo", moneda: "C$", banco: "BAC", monto: "" });
+    const crearCajaVacia = () => ({ abierta: false, fondoInicial: 500, aperturaAt: null, zEmitido: false, pedido: [], pagos: [crearPagoVacio()] });
+    const leerLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (_) { return []; } };
+    const guardarLocal = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+    const norm = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
     function cargarCajasEstado() {
       const base = { "Caja #1": crearCajaVacia(), "Caja #2": crearCajaVacia() };
@@ -455,94 +392,141 @@
               aperturaAt: raw[k].aperturaAt || null,
               zEmitido: Boolean(raw[k].zEmitido),
               pedido: Array.isArray(raw[k].pedido) ? raw[k].pedido : [],
-              pagos: Array.isArray(raw[k].pagos) && raw[k].pagos.length
-                ? raw[k].pagos.map((p) => ({
-                    metodo: p.metodo || "Efectivo",
-                    moneda: p.moneda || "C$",
-                    banco: BANCOS.includes(p.banco) ? p.banco : "BAC",
-                    monto: p.monto ?? ""
-                  }))
-                : [crearPagoVacio()]
+              pagos: Array.isArray(raw[k].pagos) && raw[k].pagos.length ? raw[k].pagos : [crearPagoVacio()]
             };
           }
         }
       } catch (_) {}
       return base;
     }
+    const guardarCajasEstado = () => localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
 
-    function guardarCajasEstado() {
-      localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
-    }
-
-    let sb = null;
-    let sesion = null;
-    let cajaActiva = null;
-    let cajasEstado = cargarCajasEstado();
-    let verTodasLasCajas = false;
+    let sb = null, sesion = null, adminAutorizado = null, cajaActiva = null;
+    let cajasEstado = cargarCajasEstado(), verTodasLasCajas = false;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
-    let facturasCache = [];
-    let ultimoReporteZ = null;
+    let facturasCache = [], ultimoReporteZ = null, destinoTrasAuth = null;
 
-    function getCaja(nombre = cajaActiva) {
-      if (!nombre) return crearCajaVacia();
-      if (!cajasEstado[nombre]) cajasEstado[nombre] = crearCajaVacia();
-      return cajasEstado[nombre];
+    const getCaja = (nombre = cajaActiva) => (nombre ? (cajasEstado[nombre] || (cajasEstado[nombre] = crearCajaVacia())) : crearCajaVacia());
+
+    function validarAdmin(userInput, passInput) {
+      const u = USUARIOS[norm(userInput)];
+      if (!u || String(u.pass) !== String(passInput || "").trim()) return null;
+      return u;
     }
 
-    function inicializarSupabase() {
-      if (window.supabase && typeof window.supabase.createClient === "function") {
-        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    function solicitarReportes() {
+      if (adminAutorizado) {
+        abrirVistaReportes();
+        return;
       }
+      destinoTrasAuth = "reportes";
+      document.getElementById("adminUserInput").value = sesion?.nombre || "";
+      document.getElementById("adminPassInput").value = "";
+      document.getElementById("adminAuthErr").textContent = "";
+      document.getElementById("adminAuthModal").classList.remove("hidden");
     }
 
-    function leerLocal(key) {
-      try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch (_) { return []; }
+    function abrirVistaReportes() {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("openingView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("posSection").classList.add("hidden");
+      document.getElementById("cierrePanel").classList.add("hidden");
+      document.getElementById("invoicesSection").classList.add("hidden");
+      document.getElementById("reportesSection").classList.remove("hidden");
+      document.getElementById("reportesAuthInfo").textContent = `Administrador: ${adminAutorizado.nombre}`;
+      renderReportesZ();
     }
 
-    function guardarLocal(key, rows) {
-      localStorage.setItem(key, JSON.stringify(rows));
+    function volverAlPos() {
+      document.getElementById("reportesSection").classList.add("hidden");
+      if (!cajaActiva) {
+        mostrarApertura("Caja #1");
+        return;
+      }
+      document.getElementById("posSection").classList.remove("hidden");
+      document.getElementById("invoicesSection").classList.remove("hidden");
+      actualizarEstadoCajaUI();
     }
 
-    function normalizarUsuario(valor) {
-      return String(valor || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    document.getElementById("confirmAdminBtn").onclick = () => {
+      const valid = validarAdmin(document.getElementById("adminUserInput").value, document.getElementById("adminPassInput").value);
+      if (!valid) {
+        document.getElementById("adminAuthErr").textContent = "Acceso denegado. Solo Oscar o María.";
+        return;
+      }
+      adminAutorizado = valid;
+      document.getElementById("adminAuthModal").classList.add("hidden");
+      if (destinoTrasAuth === "reportes") abrirVistaReportes();
+    };
+    document.getElementById("cancelAdminBtn").onclick = () => document.getElementById("adminAuthModal").classList.add("hidden");
+    document.getElementById("openingReportesBtn").onclick = solicitarReportes;
+    document.getElementById("openReportesBtn").onclick = solicitarReportes;
+    document.getElementById("zIrReportesBtn").onclick = solicitarReportes;
+    document.getElementById("volverPosBtn").onclick = volverAlPos;
+    document.getElementById("filtroCajaReportes").onchange = renderReportesZ;
+
+    function totalesValidosZ(z) {
+      const filas = (z.sistema?.filasMov || []).filter((m) => (m.estado || "emitida") !== "anulada");
+      return {
+        factC: filas.reduce((a, m) => a + Number(m.totalC || 0), 0),
+        factD: filas.reduce((a, m) => a + Number(m.totalD || 0), 0),
+        transf: filas.reduce((a, m) => a + Number(m.transfC || 0), 0),
+        filas: z.sistema?.filasMov || []
+      };
     }
 
-    function validarCredenciales(userInput, passInput) {
-      const key = normalizarUsuario(userInput);
-      const pass = String(passInput || "").trim();
-      const found = USUARIOS[key];
-      if (!found || String(found.pass) !== pass) return null;
-      return { key, nombre: found.nombre, rol: found.rol };
+    function imprimirReporteZ(z) {
+      const tot = totalesValidosZ(z);
+      const filas = tot.filas.map((m) => {
+        const anulada = (m.estado || "emitida") === "anulada";
+        return `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${anulada ? "0.00" : Number(m.totalC || 0).toFixed(2)}</td><td>${anulada ? "0.00" : Number(m.totalD || 0).toFixed(2)}</td><td>${anulada ? "0.00" : Number(m.transfC || 0).toFixed(2)}</td><td>${anulada ? "ANULADA" : (m.bancos || "-")}</td><td>${m.estado || "emitida"}</td></tr>`;
+      }).join("") || `<tr><td colspan="7">Sin movimientos</td></tr>`;
+      const win = window.open("", "_blank", "width=820,height=720");
+      if (!win) return;
+      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}th,td{border:1px solid #ccc;padding:6px;text-align:left}</style></head><body><h2>FRUTAMIX#1 — REPORTE Z (${z.folio})</h2><div>${z.caja} · Cajero: ${z.cajero} · Apertura: ${Number(z.apertura || 0).toFixed(2)} C$ · ${new Date(z.fecha).toLocaleString("es-NI")}</div><p><strong>Córdobas:</strong> Sis ${tot.factC.toFixed(2)} / Decl ${Number(z.declarado?.efC || 0).toFixed(2)} | <strong>Dólares:</strong> Sis ${tot.factD.toFixed(2)} / Decl ${Number(z.declarado?.efD || 0).toFixed(2)} | <strong>Transferencia:</strong> ${tot.transf.toFixed(2)} C$</p><table><thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
+      win.document.close();
     }
+
+    function renderReportesZ() {
+      const filtro = document.getElementById("filtroCajaReportes").value;
+      const body = document.getElementById("reportesBody");
+      const lista = leerLocal(STORAGE_REPORTES_Z).filter((r) => !filtro || r.caja === filtro);
+      if (!lista.length) {
+        body.innerHTML = `<tr><td colspan="8" class="muted">No hay reportes Z registrados.</td></tr>`;
+        return;
+      }
+      body.innerHTML = lista.map((r, i) => {
+        const tot = totalesValidosZ(r);
+        return `<tr><td>${r.folio || "-"}</td><td>${new Date(r.fecha || Date.now()).toLocaleString("es-NI")}</td><td>${r.caja || "-"}</td><td>${r.cajero || "-"}</td><td>${tot.factC.toFixed(2)}</td><td>${tot.factD.toFixed(2)}</td><td>${tot.transf.toFixed(2)}</td><td><button type="button" class="btn-green" onclick="imprimirReporteIdx(${i})">PDF</button></td></tr>`;
+      }).join("");
+    }
+    window.imprimirReporteIdx = (idx) => {
+      const lista = leerLocal(STORAGE_REPORTES_Z);
+      if (lista[idx]) imprimirReporteZ(lista[idx]);
+    };
 
     function actualizarEstadoCajaUI() {
       if (!cajaActiva) return;
       const st = getCaja(cajaActiva);
       const badge = document.getElementById("registerStateBadge");
       document.getElementById("cierreCajaLabel").textContent = cajaActiva;
-      badge.textContent = st.abierta
-        ? `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)`
-        : `Cerrada (${cajaActiva})`;
+      badge.textContent = st.abierta ? `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)` : `Cerrada (${cajaActiva})`;
       badge.className = st.abierta ? "badge-open" : "badge-closed";
       document.getElementById("checkoutBtn").disabled = !st.abierta;
       document.getElementById("toggleScopeBtn").textContent = verTodasLasCajas ? "Ver: Todas las cajas" : `Ver: ${cajaActiva}`;
-
       if (sesion) {
         const pendientes = leerLocal(STORAGE_FACTURAS).filter((f) => f._local).length;
-        const modoTxt = sb ? "Supabase conectado" : "Respaldo local activo";
-        document.getElementById("sessionInfo").textContent =
-          `Usuario: ${sesion.nombre} (${sesion.rol}) · ${modoTxt}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
+        document.getElementById("sessionInfo").textContent = `Usuario: ${sesion.nombre} · ${sb ? "Supabase conectado" : "Respaldo local activo"}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
       }
     }
 
     function mostrarLogin() {
-      sesion = null;
-      cajaActiva = null;
-      ultimoReporteZ = null;
-      document.getElementById("cierrePanel").classList.add("hidden");
-      document.getElementById("ticketModal").classList.add("hidden");
-      document.getElementById("openingView").classList.add("hidden");
+      sesion = null; adminAutorizado = null; cajaActiva = null; ultimoReporteZ = null;
       document.getElementById("appView").classList.add("hidden");
+      document.getElementById("openingView").classList.add("hidden");
+      document.getElementById("ticketModal").classList.add("hidden");
+      document.getElementById("adminAuthModal").classList.add("hidden");
       document.getElementById("loginView").classList.remove("hidden");
       document.getElementById("loginUser").value = "";
       document.getElementById("loginPass").value = "";
@@ -552,12 +536,10 @@
     function mostrarApertura(cajaSugerida = "Caja #1") {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
-      document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
-      document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre} (${sesion.rol})`;
+      document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre}`;
       document.getElementById("openingCajaSelect").value = cajaSugerida;
       document.getElementById("openingAmountInput").value = String(getCaja(cajaSugerida).fondoInicial ?? 500);
-      document.getElementById("openingStatus").textContent = "";
     }
 
     function mostrarApp(cajaElegida) {
@@ -565,128 +547,48 @@
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("reportesSection").classList.add("hidden");
+      document.getElementById("posSection").classList.remove("hidden");
+      document.getElementById("invoicesSection").classList.remove("hidden");
       actualizarEstadoCajaUI();
-      renderTabs();
-      renderProducts();
-      renderOrder();
-      renderPayments();
-      loadInvoices();
-      cargarCatalogoDesdeSupabase();
+      renderTabs(); renderProducts(); renderOrder(); renderPayments(); loadInvoices();
     }
 
     function entrarLogin() {
-      const valid = validarCredenciales(
-        document.getElementById("loginUser").value,
-        document.getElementById("loginPass").value
-      );
-      if (!valid) {
-        document.getElementById("loginStatus").textContent = "Credenciales inválidas.";
-        return;
-      }
-      document.getElementById("loginStatus").textContent = "";
+      const valid = validarAdmin(document.getElementById("loginUser").value, document.getElementById("loginPass").value);
+      if (!valid) { document.getElementById("loginStatus").textContent = "Credenciales inválidas."; return; }
       sesion = valid;
-      const cajaAbiertaPrevia = ["Caja #1", "Caja #2"].find((k) => getCaja(k).abierta);
-      mostrarApertura(cajaAbiertaPrevia || "Caja #1");
+      const previa = ["Caja #1", "Caja #2"].find((k) => getCaja(k).abierta);
+      mostrarApertura(previa || "Caja #1");
     }
-
     document.getElementById("loginBtn").onclick = entrarLogin;
-    document.getElementById("loginUser").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
     document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
-
-    document.getElementById("openingCajaSelect").onchange = (e) => {
-      const k = e.target.value;
-      document.getElementById("openingAmountInput").value = String(getCaja(k).fondoInicial ?? 500);
-    };
-
-    document.getElementById("confirmOpeningBtn").onclick = async () => {
-      const status = document.getElementById("openingStatus");
-      const caja = document.getElementById("openingCajaSelect").value;
-      const fondo = parseFloat(document.getElementById("openingAmountInput").value);
-      if (!Number.isFinite(fondo) || fondo < 0) {
-        status.textContent = "Ingresa un monto de apertura válido.";
-        return;
-      }
-      const st = getCaja(caja);
-      const yaEstabaAbierta = st.abierta;
-      st.abierta = true;
-      st.zEmitido = false;
-      st.fondoInicial = Number(fondo.toFixed(2));
-      if (!st.aperturaAt) st.aperturaAt = new Date().toISOString();
-      guardarCajasEstado();
-
-      if (!yaEstabaAbierta) {
-        const aperturaRow = {
-          caja,
-          cajero: sesion.nombre,
-          efectivo_cordobas: st.fondoInicial,
-          modo: "apertura",
-          observacion: "Apertura de caja",
-          fecha: st.aperturaAt
-        };
-        if (sb) {
-          try {
-            const { error } = await sb.from("cierres_caja").insert(aperturaRow);
-            if (error) throw error;
-          } catch (_) {
-            const cierres = leerLocal(STORAGE_CIERRES);
-            cierres.push({ ...aperturaRow, _local: true });
-            guardarLocal(STORAGE_CIERRES, cierres);
-          }
-        } else {
-          const cierres = leerLocal(STORAGE_CIERRES);
-          cierres.push({ ...aperturaRow, _local: true });
-          guardarLocal(STORAGE_CIERRES, cierres);
-        }
-      }
-      mostrarApp(caja);
-    };
-
-    function setPasoCierreUI(paso) {
-      document.getElementById("pillStep1").className = "step-pill done";
-      document.getElementById("pillStep2").className = `step-pill ${paso === 2 ? "active" : "done"}`;
-      document.getElementById("pillStep3").className = `step-pill ${paso === 3 ? "active" : ""}`;
-      document.getElementById("cierrePaso2Box").classList.toggle("hidden", paso !== 2);
-      document.getElementById("cierrePaso3Box").classList.toggle("hidden", paso !== 3);
-    }
-
-    document.getElementById("closeRegisterBtn").onclick = () => {
-      if (!sesion) { mostrarLogin(); return; }
-      const st = getCaja(cajaActiva);
-      document.getElementById("cierreCajaLabel").textContent = cajaActiva;
-      document.getElementById("cierrePanel").classList.remove("hidden");
-
-      if (st.zEmitido && !ultimoReporteZ) {
-        document.getElementById("cierrePaso2Box").classList.add("hidden");
-        document.getElementById("cierrePaso3Box").classList.add("hidden");
-        document.getElementById("cierreStatus").textContent =
-          "El Reporte Z de este turno ya fue emitido (solo se permite 1 vez). Consulta Registro de reportes.";
-        return;
-      }
-
-      document.getElementById("cierreStatus").textContent = "";
-      setPasoCierreUI(ultimoReporteZ ? 3 : 2);
-      if (ultimoReporteZ) renderReporteZ(ultimoReporteZ);
-    };
-
-    document.getElementById("ocultarCierreBtn").onclick = () => document.getElementById("cierrePanel").classList.add("hidden");
     document.getElementById("logoutBtn").onclick = mostrarLogin;
     document.getElementById("openingLogoutBtn").onclick = mostrarLogin;
 
-    function getTasa() {
-      const val = parseFloat(document.getElementById("tasaInput").value);
-      return Number.isFinite(val) && val > 0 ? val : 36.8;
-    }
+    document.getElementById("confirmOpeningBtn").onclick = async () => {
+      const caja = document.getElementById("openingCajaSelect").value;
+      const fondo = parseFloat(document.getElementById("openingAmountInput").value);
+      if (!Number.isFinite(fondo) || fondo < 0) return;
+      const st = getCaja(caja);
+      st.abierta = true; st.zEmitido = false; st.fondoInicial = Number(fondo.toFixed(2));
+      if (!st.aperturaAt) st.aperturaAt = new Date().toISOString();
+      guardarCajasEstado();
+      mostrarApp(caja);
+    };
+
+    const getTasa = () => { const v = parseFloat(document.getElementById("tasaInput").value); return Number.isFinite(v) && v > 0 ? v : 36.8; };
 
     function renderTabs() {
       const cont = document.getElementById("categoryTabs");
       cont.innerHTML = "";
       CATALOGO_FRUTAMIX.categorias.forEach((cat) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `tab ${cat.id === categoriaActiva ? "active" : ""}`;
-        btn.textContent = cat.titulo;
-        btn.onclick = () => { categoriaActiva = cat.id; renderTabs(); renderProducts(); };
-        cont.appendChild(btn);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `tab ${cat.id === categoriaActiva ? "active" : ""}`;
+        b.textContent = cat.titulo;
+        b.onclick = () => { categoriaActiva = cat.id; renderTabs(); renderProducts(); };
+        cont.appendChild(b);
       });
     }
 
@@ -694,27 +596,27 @@
       const grid = document.getElementById("productsGrid");
       const cat = CATALOGO_FRUTAMIX.categorias.find((c) => c.id === categoriaActiva);
       grid.innerHTML = "";
-      if (!cat || !cat.productos.length) {
-        grid.innerHTML = `<div class="muted">Sin productos.</div>`;
-        return;
-      }
       const catClass = cat.id === "fruta-con-crema" ? "cat-crema" : "cat-chile";
       cat.productos.forEach((prod) => {
         const card = document.createElement("div");
         card.className = `prod-card ${catClass}`;
-        card.innerHTML = `
-          <div>
-            <span class="prod-badge">${cat.titulo}</span>
-            <div class="prod-title">${prod.nombre}</div>
-          </div>
-        `;
+        card.innerHTML = `<div><span class="prod-badge">${cat.titulo}</span><div class="prod-title">${prod.nombre}</div></div>`;
         const vars = document.createElement("div");
         vars.className = "variants";
         prod.variantes.forEach((v) => {
           const b = document.createElement("button");
           b.type = "button";
           b.textContent = `${v.tamano[0]} · ${v.precio}`;
-          b.onclick = () => addToOrder(cat.titulo, prod.nombre, v.tamano, v.precio, v.sku || null);
+          b.onclick = () => {
+            const st = getCaja(cajaActiva);
+            const key = `${cat.titulo}|${prod.nombre}|${v.tamano}`;
+            const ex = st.pedido.find((i) => i.key === key);
+            if (ex) ex.cantidad += 1;
+            else st.pedido.push({ key, categoria: cat.titulo, nombre: prod.nombre, tamano: v.tamano, precio: v.precio, cantidad: 1 });
+            autocompletarPagosElectronicos(st);
+            guardarCajasEstado();
+            renderOrder(); renderPayments();
+          };
           vars.appendChild(b);
         });
         card.appendChild(vars);
@@ -722,72 +624,31 @@
       });
     }
 
-    function esMetodoSinRestriccion(metodo) {
-      return metodo === "Transferencia" || metodo === "Tarjeta";
-    }
-
     function autocompletarPagosElectronicos(st) {
       const tasa = getTasa();
-      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      let acumuladoC = 0;
+      const totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0);
+      let acum = 0;
       for (const p of st.pagos) {
-        if (!esMetodoSinRestriccion(p.metodo)) {
-          const monto = parseFloat(p.monto) || 0;
-          acumuladoC += monto * (p.moneda === "$" ? tasa : 1);
-        }
+        if (p.metodo === "Efectivo") acum += (parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1);
       }
       for (const p of st.pagos) {
-        if (esMetodoSinRestriccion(p.metodo)) {
-          const restanteC = Math.max(0, totalC - acumuladoC);
-          const montoEnMoneda = p.moneda === "$" ? (restanteC / tasa) : restanteC;
-          p.monto = totalC > 0 ? montoEnMoneda.toFixed(2) : "";
-          acumuladoC += restanteC;
+        if (p.metodo === "Transferencia" || p.metodo === "Tarjeta") {
+          const rest = Math.max(0, totalC - acum);
+          p.monto = totalC > 0 ? (p.moneda === "$" ? rest / tasa : rest).toFixed(2) : "";
+          acum += rest;
         }
       }
-    }
-
-    function addToOrder(categoria, nombre, tamano, precio, sku = null) {
-      const st = getCaja(cajaActiva);
-      const key = `${categoria}|${nombre}|${tamano}`;
-      const existing = st.pedido.find((i) => i.key === key);
-      if (existing) existing.cantidad += 1;
-      else st.pedido.push({ key, sku, categoria, nombre, tamano, precio, cantidad: 1 });
-      autocompletarPagosElectronicos(st);
-      guardarCajasEstado();
-      renderOrder();
-      renderPayments();
     }
 
     function renderOrder() {
       const st = getCaja(cajaActiva);
       const list = document.getElementById("orderList");
-      if (!st.pedido.length) {
-        list.innerHTML = `<div class="muted">Sin productos agregados.</div>`;
-      } else {
-        list.innerHTML = st.pedido.map((item, idx) => `
-          <div class="order-item">
-            <div>
-              <strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/>
-              <span class="muted">${item.cantidad} × ${item.precio.toFixed(2)} C$</span>
-            </div>
-            <div>
-              <strong>${(item.cantidad * item.precio).toFixed(2)} C$</strong>
-              <button type="button" class="btn-secondary" onclick="removeItem(${idx})" style="padding:4px 8px;">✕</button>
-            </div>
-          </div>
-        `).join("");
-      }
+      list.innerHTML = st.pedido.length
+        ? st.pedido.map((item, idx) => `<div class="order-item"><div><strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/><span class="muted">${item.cantidad} × ${item.precio.toFixed(2)} C$</span></div><div><strong>${(item.cantidad * item.precio).toFixed(2)} C$</strong> <button type="button" class="btn-secondary" onclick="removeItem(${idx})" style="padding:4px 8px;">✕</button></div></div>`).join("")
+        : `<div class="muted">Sin productos agregados.</div>`;
       updateTotals();
     }
-
-    window.removeItem = (idx) => {
-      const st = getCaja(cajaActiva);
-      st.pedido.splice(idx, 1);
-      autocompletarPagosElectronicos(st);
-      guardarCajasEstado();
-      renderOrder();
-      renderPayments();
-    };
+    window.removeItem = (idx) => { const st = getCaja(cajaActiva); st.pedido.splice(idx, 1); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderOrder(); renderPayments(); };
 
     function renderPayments() {
       const st = getCaja(cajaActiva);
@@ -795,592 +656,184 @@
       cont.innerHTML = "";
       st.pagos.forEach((p, idx) => {
         const esTransf = p.metodo === "Transferencia";
-        const autoMonto = esMetodoSinRestriccion(p.metodo);
+        const autoMonto = p.metodo === "Transferencia" || p.metodo === "Tarjeta";
         const wrap = document.createElement("div");
         wrap.className = "pay-wrap";
-        wrap.innerHTML = `
-          <div class="pay-row">
-            <select onchange="updatePay(${idx}, 'metodo', this.value)">
-              <option ${p.metodo === "Efectivo" ? "selected" : ""}>Efectivo</option>
-              <option ${p.metodo === "Transferencia" ? "selected" : ""}>Transferencia</option>
-              <option ${p.metodo === "Tarjeta" ? "selected" : ""}>Tarjeta</option>
-            </select>
-            <select onchange="updatePay(${idx}, 'moneda', this.value)">
-              <option value="C$" ${p.moneda === "C$" ? "selected" : ""}>C$</option>
-              <option value="$" ${p.moneda === "$" ? "selected" : ""}>$</option>
-            </select>
-            <input type="number" step="0.01" value="${p.monto}" ${autoMonto ? "readonly" : ""} oninput="updatePay(${idx}, 'monto', this.value)" />
-            <button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button>
-          </div>
-          ${esTransf ? `
-            <label style="margin:0;">Banco
-              <select onchange="updatePay(${idx}, 'banco', this.value)">
-                ${BANCOS.map((b) => `<option value="${b}" ${p.banco === b ? "selected" : ""}>${b}</option>`).join("")}
-              </select>
-            </label>
-          ` : ""}
-        `;
+        wrap.innerHTML = `<div class="pay-row"><select onchange="updatePay(${idx},'metodo',this.value)"><option ${p.metodo==="Efectivo"?"selected":""}>Efectivo</option><option ${p.metodo==="Transferencia"?"selected":""}>Transferencia</option><option ${p.metodo==="Tarjeta"?"selected":""}>Tarjeta</option></select><select onchange="updatePay(${idx},'moneda',this.value)"><option value="C$" ${p.moneda==="C$"?"selected":""}>C$</option><option value="$" ${p.moneda==="$"?"selected":""}>$</option></select><input type="number" step="0.01" value="${p.monto}" ${autoMonto?"readonly":""} oninput="updatePay(${idx},'monto',this.value)" /><button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button></div>${esTransf?`<label style="margin:0;">Banco <select onchange="updatePay(${idx},'banco',this.value)">${BANCOS.map(b=>`<option value="${b}" ${p.banco===b?"selected":""}>${b}</option>`).join("")}</select></label>`:""}`;
         cont.appendChild(wrap);
       });
       updateTotals();
     }
-
-    window.updatePay = (i, field, val) => {
-      const st = getCaja(cajaActiva);
-      st.pagos[i][field] = val;
-      autocompletarPagosElectronicos(st);
-      guardarCajasEstado();
-      if (field === "metodo" || field === "moneda") renderPayments();
-      else updateTotals();
-    };
-
-    window.removePay = (i) => {
-      const st = getCaja(cajaActiva);
-      if (st.pagos.length > 1) st.pagos.splice(i, 1);
-      else st.pagos[0] = crearPagoVacio();
-      autocompletarPagosElectronicos(st);
-      guardarCajasEstado();
-      renderPayments();
-    };
-
-    document.getElementById("addPayBtn").onclick = () => {
-      const st = getCaja(cajaActiva);
-      if (st.pagos.length >= 3) return;
-      st.pagos.push(crearPagoVacio());
-      autocompletarPagosElectronicos(st);
-      guardarCajasEstado();
-      renderPayments();
-    };
+    window.updatePay = (i, f, v) => { const st = getCaja(cajaActiva); st.pagos[i][f] = v; autocompletarPagosElectronicos(st); guardarCajasEstado(); if (f==="metodo"||f==="moneda") renderPayments(); else updateTotals(); };
+    window.removePay = (i) => { const st = getCaja(cajaActiva); if (st.pagos.length>1) st.pagos.splice(i,1); else st.pagos[0]=crearPagoVacio(); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
+    document.getElementById("addPayBtn").onclick = () => { const st = getCaja(cajaActiva); if (st.pagos.length>=3) return; st.pagos.push(crearPagoVacio()); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
 
     function updateTotals() {
-      const st = getCaja(cajaActiva);
-      const tasa = getTasa();
-      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      const cubiertoC = st.pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
-      const diff = cubiertoC - totalC;
-      const el = document.getElementById("vueltoCordobas");
-
+      const st = getCaja(cajaActiva), tasa = getTasa();
+      const totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0);
+      const cubiertoC = st.pagos.reduce((a, p) => a + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
+      const diff = cubiertoC - totalC, el = document.getElementById("vueltoCordobas");
       document.getElementById("totalCordobas").textContent = `${totalC.toFixed(2)} C$`;
       document.getElementById("totalDolares").textContent = `${(totalC / tasa).toFixed(2)} $`;
       document.getElementById("cubiertoCordobas").textContent = `${cubiertoC.toFixed(2)} C$`;
-
-      if (diff < -0.009) {
-        el.textContent = `Faltante: ${Math.abs(diff).toFixed(2)} C$`;
-        el.className = "diff-faltante";
-      } else {
-        const vueltoMostrar = Math.abs(diff) < 0.009 ? 0 : diff;
-        el.textContent = `Vuelto: ${vueltoMostrar.toFixed(2)} C$`;
-        el.className = "diff-ok";
-      }
+      if (diff < -0.009) { el.textContent = `Faltante: ${Math.abs(diff).toFixed(2)} C$`; el.className = "diff-faltante"; }
+      else { el.textContent = `Vuelto: ${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} C$`; el.className = "diff-ok"; }
     }
 
-    document.getElementById("clearOrderBtn").onclick = () => {
-      const st = getCaja(cajaActiva);
-      st.pedido = [];
-      st.pagos = [crearPagoVacio()];
-      guardarCajasEstado();
-      renderOrder();
-      renderPayments();
-    };
+    document.getElementById("clearOrderBtn").onclick = () => { const st = getCaja(cajaActiva); st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado(); renderOrder(); renderPayments(); };
 
     function abrirTicket(f) {
-      const lineas = (f.detalle || []).map((i) =>
-        `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`
-      ).join("\n");
-      document.getElementById("ticketContent").textContent = [
-        "FRUTAMIX#1",
-        `Factura: ${f.correlativo || f.id}`,
-        `Fecha: ${new Date(f.fecha || f.created_at || Date.now()).toLocaleString("es-NI")}`,
-        `Caja: ${f.caja || "-"} · Cajero: ${f.cajero || "-"}`,
-        `Estado: ${f.estado || "emitida"}`,
-        "----------------------------------------",
-        lineas || "Detalle no disponible",
-        "----------------------------------------",
-        `Pago: ${f.pago || "Efectivo"}`,
-        `Total: ${Number(f.total || 0).toFixed(2)} C$`,
-        `Vuelto: ${Number(f.vuelto || 0).toFixed(2)} C$`
-      ].join("\n");
+      const lineas = (f.detalle || []).map((i) => `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`).join("\n");
+      document.getElementById("ticketContent").textContent = ["FRUTAMIX#1", `Factura: ${f.correlativo || f.id}`, `Fecha: ${new Date(f.fecha || Date.now()).toLocaleString("es-NI")}`, `Caja: ${f.caja} · Cajero: ${f.cajero}`, "----------------------------------------", lineas, "----------------------------------------", `Pago: ${f.pago}`, `Total: ${Number(f.total || 0).toFixed(2)} C$`, `Vuelto: ${Number(f.vuelto || 0).toFixed(2)} C$`].join("\n");
       document.getElementById("ticketModal").classList.remove("hidden");
     }
-
-    window.verTicket = (id) => {
-      const found = facturasCache.find((f) => String(f.id) === String(id) || String(f.correlativo) === String(id));
-      if (found) abrirTicket(found);
-    };
-
+    window.verTicket = (id) => { const f = facturasCache.find((x) => String(x.id) === String(id) || String(x.correlativo) === String(id)); if (f) abrirTicket(f); };
     document.getElementById("closeTicketModalBtn").onclick = () => document.getElementById("ticketModal").classList.add("hidden");
     document.getElementById("printTicketBtn").onclick = () => window.print();
 
     document.getElementById("checkoutBtn").onclick = async () => {
-      const status = document.getElementById("posStatus");
-      const st = getCaja(cajaActiva);
-      if (!st.abierta) { status.textContent = `${cajaActiva} está cerrada.`; return; }
-      if (!st.pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
-
+      const status = document.getElementById("posStatus"), st = getCaja(cajaActiva);
+      if (!st.abierta || !st.pedido.length) return;
       autocompletarPagosElectronicos(st);
       const tasa = getTasa();
-      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      const cubiertoC = st.pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
+      const totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0);
+      const cubiertoC = st.pagos.reduce((a, p) => a + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       if (cubiertoC < totalC - 0.009) { status.textContent = "Monto insuficiente."; return; }
-
-      const pagosActivos = st.pagos
-        .filter((p) => (parseFloat(p.monto) || 0) > 0)
-        .map((p) => ({
-          metodo: p.metodo,
-          moneda: p.moneda,
-          banco: p.metodo === "Transferencia" ? (p.banco || "BAC") : null,
-          monto: Number((parseFloat(p.monto) || 0).toFixed(2))
-        }));
-
-      const metodosTexto = pagosActivos
-        .map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo)
-        .join(", ") || "Efectivo";
-
-      const vueltoFinal = Math.max(0, Number((cubiertoC - totalC).toFixed(2)));
-      const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
-      const facturaPayload = {
-        correlativo,
-        caja: cajaActiva,
-        cajero: sesion.nombre,
-        pago: metodosTexto,
-        pagos_detalle: pagosActivos,
-        total: Number(totalC.toFixed(2)),
-        vuelto: vueltoFinal,
-        estado: "emitida",
-        detalle: JSON.parse(JSON.stringify(st.pedido)),
-        fecha: new Date().toISOString()
+      const pagosActivos = st.pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => ({ metodo: p.metodo, moneda: p.moneda, banco: p.metodo === "Transferencia" ? (p.banco || "BAC") : null, monto: Number((parseFloat(p.monto) || 0).toFixed(2)) }));
+      const factura = {
+        id: `LOC-${Date.now()}`, correlativo: `FM1-${Math.floor(1000 + Math.random() * 9000)}`,
+        caja: cajaActiva, cajero: sesion.nombre,
+        pago: pagosActivos.map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo).join(", ") || "Efectivo",
+        pagos_detalle: pagosActivos, total: Number(totalC.toFixed(2)), vuelto: Math.max(0, Number((cubiertoC - totalC).toFixed(2))),
+        estado: "emitida", detalle: JSON.parse(JSON.stringify(st.pedido)), fecha: new Date().toISOString(), _local: true
       };
-
-      let guardadaEnNube = false;
+      let nube = false;
       if (sb) {
         try {
-          const { error } = await sb.from("facturas").insert({
-            correlativo: facturaPayload.correlativo,
-            caja: facturaPayload.caja,
-            cajero: facturaPayload.cajero,
-            pago: facturaPayload.pago,
-            total: facturaPayload.total,
-            vuelto: facturaPayload.vuelto,
-            estado: facturaPayload.estado,
-            detalle: facturaPayload.detalle
-          });
-          if (error) throw error;
-          guardadaEnNube = true;
+          const { error } = await sb.from("facturas").insert({ correlativo: factura.correlativo, caja: factura.caja, cajero: factura.cajero, pago: factura.pago, total: factura.total, vuelto: factura.vuelto, estado: factura.estado, detalle: factura.detalle });
+          if (!error) nube = true;
         } catch (_) {}
       }
-
-      if (!guardadaEnNube) {
-        const locales = leerLocal(STORAGE_FACTURAS);
-        locales.unshift({ id: `LOC-${Date.now()}`, ...facturaPayload, _local: true });
-        guardarLocal(STORAGE_FACTURAS, locales);
-        status.textContent = `Factura ${correlativo} guardada en ${cajaActiva} (local).`;
-      } else {
-        status.textContent = `Factura ${correlativo} registrada en ${cajaActiva} (Supabase).`;
-      }
-
-      abrirTicket(facturaPayload);
-      st.pedido = [];
-      st.pagos = [crearPagoVacio()];
-      guardarCajasEstado();
-      renderOrder();
-      renderPayments();
-      actualizarEstadoCajaUI();
-      await loadInvoices();
+      if (!nube) { const loc = leerLocal(STORAGE_FACTURAS); loc.unshift(factura); guardarLocal(STORAGE_FACTURAS, loc); }
+      abrirTicket(factura);
+      st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado();
+      renderOrder(); renderPayments(); await loadInvoices();
     };
 
     function calcularSistemaTurno(cajaNombre, aperturaIso, tasa) {
       const desdeMs = aperturaIso ? new Date(aperturaIso).getTime() : 0;
-      const movs = facturasCache.filter((f) => {
-        if ((f.caja || "Caja #1") !== cajaNombre) return false;
-        const ts = new Date(f.fecha || f.created_at || Date.now()).getTime();
-        return ts >= desdeMs;
-      });
-
-      let factC = 0;
-      let factD = 0;
-      let transfTotal = 0;
+      const movs = facturasCache.filter((f) => (f.caja || "Caja #1") === cajaNombre && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs);
+      let factC = 0, factD = 0, transfTotal = 0;
       const bancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
-
       const filasMov = movs.map((f) => {
-        const estado = f.estado ?? "emitida";
-        const esAnulada = estado === "anulada";
-        const total = esAnulada ? 0 : Number(f.total || 0);
-        let rowD = 0;
-        let rowT = 0;
-        const rowBancos = [];
-
+        const estado = f.estado ?? "emitida", esAnulada = estado === "anulada", total = esAnulada ? 0 : Number(f.total || 0);
+        let rowD = 0, rowT = 0; const rowBancos = [];
         if (!esAnulada) {
           factC += total;
           if (Array.isArray(f.pagos_detalle) && f.pagos_detalle.length) {
             for (const p of f.pagos_detalle) {
-              const monto = Number(p.monto || 0);
-              if (p.moneda === "$") rowD += monto;
-              if (p.metodo === "Transferencia") {
-                const mC = p.moneda === "$" ? monto * tasa : monto;
-                rowT += mC;
-                const b = BANCOS.includes(p.banco) ? p.banco : "BAC";
-                bancos[b] += mC;
-                rowBancos.push(b);
-              }
-            }
-          } else {
-            const pagoTxt = String(f.pago || "");
-            for (const b of BANCOS) {
-              if (pagoTxt.toUpperCase().includes(b)) {
-                rowT += total;
-                bancos[b] += total;
-                rowBancos.push(b);
-              }
+              const m = Number(p.monto || 0);
+              if (p.moneda === "$") rowD += m;
+              if (p.metodo === "Transferencia") { const mC = p.moneda === "$" ? m * tasa : m; rowT += mC; const b = BANCOS.includes(p.banco) ? p.banco : "BAC"; bancos[b] += mC; rowBancos.push(b); }
             }
           }
-          factD += rowD;
-          transfTotal += rowT;
+          factD += rowD; transfTotal += rowT;
         }
-
-        return {
-          correlativo: f.correlativo ?? f.id,
-          cajero: f.cajero ?? "-",
-          totalC: total,
-          totalD: rowD,
-          transfC: rowT,
-          bancos: esAnulada ? "ANULADA" : (rowBancos.length ? rowBancos.join(", ") : "-"),
-          estado
-        };
+        return { correlativo: f.correlativo ?? f.id, cajero: f.cajero ?? "-", totalC: total, totalD: rowD, transfC: rowT, bancos: esAnulada ? "ANULADA" : (rowBancos.join(", ") || "-"), estado };
       });
-
       return { factC, factD, transfTotal, bancos, filasMov };
     }
 
-    function exportReporteZPdf(z) {
-      const filasHtml = (z.sistema.filasMov || []).map((m) => {
-        const anulada = (m.estado || "emitida") === "anulada";
-        return `
-          <tr>
-            <td>${m.correlativo}</td>
-            <td>${m.cajero}</td>
-            <td>${anulada ? "0.00" : Number(m.totalC || 0).toFixed(2)}</td>
-            <td>${anulada ? "0.00" : Number(m.totalD || 0).toFixed(2)}</td>
-            <td>${anulada ? "0.00" : Number(m.transfC || 0).toFixed(2)}</td>
-            <td>${anulada ? "ANULADA" : (m.bancos || "-")}</td>
-            <td>${m.estado || "emitida"}</td>
-          </tr>
-        `;
-      }).join("") || `<tr><td colspan="7">Sin movimientos</td></tr>`;
-
-      const win = window.open("", "_blank", "width=820,height=720");
-      if (!win) return;
-      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title>
-        <style>
-          body{font-family:system-ui,sans-serif;padding:24px;color:#111}
-          h1{margin:0 0 6px;font-size:20px}
-          .meta{color:#444;font-size:13px;margin-bottom:16px}
-          table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
-          th,td{border:1px solid #ccc;padding:6px;text-align:left}
-          .box{border:1px solid #ccc;padding:10px;border-radius:6px;margin-bottom:10px;font-size:13px}
-        </style></head><body>
-        <h1>FRUTAMIX#1 — REPORTE Z (${z.folio})</h1>
-        <div class="meta">${z.caja} · Cajero: ${z.cajero} · Apertura: ${Number(z.apertura).toFixed(2)} C$ · Fecha: ${new Date(z.fecha).toLocaleString("es-NI")}</div>
-        <div class="box"><strong>Córdobas:</strong> Sistema ${z.sistema.factC.toFixed(2)} C$ | Declarado ${z.declarado.efC.toFixed(2)} C$ | Dif ${(z.declarado.efC - z.sistema.factC).toFixed(2)} C$</div>
-        <div class="box"><strong>Dólares:</strong> Sistema ${z.sistema.factD.toFixed(2)} $ | Declarado ${z.declarado.efD.toFixed(2)} $ | Dif ${(z.declarado.efD - z.sistema.factD).toFixed(2)} $</div>
-        <div class="box"><strong>Transferencias:</strong> Total ${z.sistema.transfTotal.toFixed(2)} C$ | BAC ${z.declarado.bancos.BAC.toFixed(2)}/${z.sistema.bancos.BAC.toFixed(2)} | LAFISE ${z.declarado.bancos.LAFISE.toFixed(2)}/${z.sistema.bancos.LAFISE.toFixed(2)} | BAMPRO ${z.declarado.bancos.BAMPRO.toFixed(2)}/${z.sistema.bancos.BAMPRO.toFixed(2)}</div>
-        <table><thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead><tbody>${filasHtml}</tbody></table>
-        <script>window.onload=()=>window.print();<\/script></body></html>`);
-      win.document.close();
-    }
-
-    function renderReporteZ(z) {
-      document.getElementById("zHeaderInfo").textContent =
-        `${z.folio} · ${z.caja} · Apertura: ${Number(z.apertura).toFixed(2)} C$ · Cierre: ${new Date(z.fecha).toLocaleString("es-NI")}`;
-
-      const fmtDiff = (d) => `${d >= 0 ? "+" : ""}${d.toFixed(2)}`;
-      document.getElementById("zCardsGrid").innerHTML = `
-        <div class="z-card">
-          <h4>Córdobas (Efectivo)</h4>
-          <div class="z-line"><span>Sistema (facturado):</span><strong>${z.sistema.factC.toFixed(2)} C$</strong></div>
-          <div class="z-line"><span>Declarado:</span><strong>${z.declarado.efC.toFixed(2)} C$</strong></div>
-          <div class="z-line"><span>Diferencia:</span><strong class="${z.declarado.efC - z.sistema.factC < 0 ? "diff-faltante" : "diff-ok"}">${fmtDiff(z.declarado.efC - z.sistema.factC)} C$</strong></div>
-        </div>
-        <div class="z-card">
-          <h4>Dólares</h4>
-          <div class="z-line"><span>Sistema:</span><strong>${z.sistema.factD.toFixed(2)} $</strong></div>
-          <div class="z-line"><span>Declarado:</span><strong>${z.declarado.efD.toFixed(2)} $</strong></div>
-          <div class="z-line"><span>Diferencia:</span><strong class="${z.declarado.efD - z.sistema.factD < 0 ? "diff-faltante" : "diff-ok"}">${fmtDiff(z.declarado.efD - z.sistema.factD)} $</strong></div>
-        </div>
-        <div class="z-card">
-          <h4>Transferencias por banco</h4>
-          <div class="z-line"><span>Sistema total:</span><strong>${z.sistema.transfTotal.toFixed(2)} C$</strong></div>
-          <div class="z-line"><span>BAC (Decl/Sis):</span><strong>${z.declarado.bancos.BAC.toFixed(2)} / ${z.sistema.bancos.BAC.toFixed(2)}</strong></div>
-          <div class="z-line"><span>LAFISE (Decl/Sis):</span><strong>${z.declarado.bancos.LAFISE.toFixed(2)} / ${z.sistema.bancos.LAFISE.toFixed(2)}</strong></div>
-          <div class="z-line"><span>BAMPRO (Decl/Sis):</span><strong>${z.declarado.bancos.BAMPRO.toFixed(2)} / ${z.sistema.bancos.BAMPRO.toFixed(2)}</strong></div>
-        </div>
-      `;
-
-      const body = document.getElementById("zMovimientosBody");
-      if (!z.sistema.filasMov.length) {
-        body.innerHTML = `<tr><td colspan="7" class="muted">Sin movimientos en este turno.</td></tr>`;
-      } else {
-        body.innerHTML = z.sistema.filasMov.map((m) => `
-          <tr>
-            <td>${m.correlativo}</td>
-            <td>${m.cajero}</td>
-            <td>${m.totalC.toFixed(2)}</td>
-            <td>${m.totalD.toFixed(2)}</td>
-            <td>${m.transfC.toFixed(2)}</td>
-            <td>${m.bancos}</td>
-            <td>${m.estado}</td>
-          </tr>
-        `).join("");
-      }
-
-      const pdfBtn = document.getElementById("descargarPdfZBtn");
-      pdfBtn.disabled = Boolean(z.pdfExportado);
-      pdfBtn.textContent = z.pdfExportado ? "Reporte Z ya emitido (bloqueado)" : "Guardar Reporte Z en PDF";
-      pdfBtn.onclick = () => {
-        if (z.pdfExportado) return;
-        z.pdfExportado = true;
-        const reportes = leerLocal(STORAGE_REPORTES_Z).map((r) =>
-          r.folio === z.folio ? { ...r, pdfExportado: true } : r
-        );
-        guardarLocal(STORAGE_REPORTES_Z, reportes);
-        pdfBtn.disabled = true;
-        pdfBtn.textContent = "Reporte Z ya emitido (bloqueado)";
-        exportReporteZPdf(z);
-      };
-    }
-
-    document.getElementById("enviarCierreBtn").onclick = async () => {
-      const status = document.getElementById("cierreStatus");
+    document.getElementById("closeRegisterBtn").onclick = () => {
       const st = getCaja(cajaActiva);
-      if (st.zEmitido) {
-        status.textContent = "Este turno ya emitió su Reporte Z. No puede generarse otra vez.";
+      document.getElementById("cierrePanel").classList.remove("hidden");
+      if (st.zEmitido && !ultimoReporteZ) {
+        document.getElementById("cierrePaso2Box").classList.add("hidden");
+        document.getElementById("cierrePaso3Box").classList.add("hidden");
+        document.getElementById("cierreStatus").textContent = "El Reporte Z de este turno ya fue emitido.";
         return;
       }
+      document.getElementById("cierreStatus").textContent = "";
+      document.getElementById("cierrePaso2Box").classList.toggle("hidden", Boolean(ultimoReporteZ));
+      document.getElementById("cierrePaso3Box").classList.toggle("hidden", !ultimoReporteZ);
+    };
+    document.getElementById("ocultarCierreBtn").onclick = () => document.getElementById("cierrePanel").classList.add("hidden");
 
+    document.getElementById("enviarCierreBtn").onclick = async () => {
+      const st = getCaja(cajaActiva);
+      if (st.zEmitido) return;
       const tasa = getTasa();
       const declarado = {
         efC: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
         efD: parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0,
-        bancos: {
-          BAC: parseFloat(document.getElementById("cierreBankBac").value) || 0,
-          LAFISE: parseFloat(document.getElementById("cierreBankLafise").value) || 0,
-          BAMPRO: parseFloat(document.getElementById("cierreBankBampro").value) || 0
-        }
+        bancos: { BAC: parseFloat(document.getElementById("cierreBankBac").value) || 0, LAFISE: parseFloat(document.getElementById("cierreBankLafise").value) || 0, BAMPRO: parseFloat(document.getElementById("cierreBankBampro").value) || 0 }
       };
-      const transfDecl = declarado.bancos.BAC + declarado.bancos.LAFISE + declarado.bancos.BAMPRO;
       const sistema = calcularSistemaTurno(cajaActiva, st.aperturaAt, tasa);
-      const fechaCierre = new Date().toISOString();
-      const folio = `Z-${Date.now().toString().slice(-6)}`;
+      const fecha = new Date().toISOString();
+      ultimoReporteZ = { folio: `Z-${Date.now().toString().slice(-6)}`, caja: cajaActiva, cajero: sesion.nombre, apertura: st.fondoInicial, fecha, declarado, sistema, pdfExportado: false };
+      const reps = leerLocal(STORAGE_REPORTES_Z); reps.unshift(ultimoReporteZ); guardarLocal(STORAGE_REPORTES_Z, reps);
 
-      const cierrePayload = {
-        caja: cajaActiva,
-        cajero: sesion.nombre,
-        tasa_cambio: tasa,
-        efectivo_cordobas: declarado.efC,
-        efectivo_dolares: declarado.efD,
-        transferencias_cordobas: transfDecl,
-        bancos_declarados: declarado.bancos,
-        observacion: document.getElementById("cierreNota").value.trim() || null,
-        modo: "z_ciego",
-        fecha: fechaCierre
-      };
-
-      let enviado = false;
       if (sb) {
         try {
-          const { error } = await sb.from("cierres_caja").insert({
-            caja: cierrePayload.caja,
-            cajero: cierrePayload.cajero,
-            tasa_cambio: cierrePayload.tasa_cambio,
-            efectivo_cordobas: cierrePayload.efectivo_cordobas,
-            efectivo_dolares: cierrePayload.efectivo_dolares,
-            transferencias_cordobas: cierrePayload.transferencias_cordobas,
-            observacion: cierrePayload.observacion,
-            modo: cierrePayload.modo
-          });
-          if (error) throw error;
-          enviado = true;
+          await sb.from("cierres_caja").insert({ caja: cajaActiva, cajero: sesion.nombre, tasa_cambio: tasa, efectivo_cordobas: declarado.efC, efectivo_dolares: declarado.efD, transferencias_cordobas: declarado.bancos.BAC + declarado.bancos.LAFISE + declarado.bancos.BAMPRO, observacion: document.getElementById("cierreNota").value.trim() || null, modo: "z_ciego" });
         } catch (_) {}
       }
 
-      if (!enviado) {
-        const cierres = leerLocal(STORAGE_CIERRES);
-        cierres.push({ ...cierrePayload, _local: true });
-        guardarLocal(STORAGE_CIERRES, cierres);
-      }
-
-      ultimoReporteZ = {
-        folio,
-        caja: cajaActiva,
-        cajero: sesion.nombre,
-        apertura: st.fondoInicial,
-        fecha: fechaCierre,
-        declarado,
-        sistema,
-        pdfExportado: false
-      };
-
-      const reportes = leerLocal(STORAGE_REPORTES_Z);
-      reportes.unshift(ultimoReporteZ);
-      guardarLocal(STORAGE_REPORTES_Z, reportes);
-
-      const restantesLocal = leerLocal(STORAGE_FACTURAS).filter((f) => (f.caja || "Caja #1") !== cajaActiva);
-      guardarLocal(STORAGE_FACTURAS, restantesLocal);
+      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => (f.caja || "Caja #1") !== cajaActiva));
       facturasCache = facturasCache.filter((f) => (f.caja || "Caja #1") !== cajaActiva);
       renderInvoicesTable();
+      st.abierta = false; st.zEmitido = true; st.aperturaAt = null; guardarCajasEstado(); actualizarEstadoCajaUI();
 
-      st.abierta = false;
-      st.zEmitido = true;
-      st.aperturaAt = null;
-      guardarCajasEstado();
-      actualizarEstadoCajaUI();
-      setPasoCierreUI(3);
-      renderReporteZ(ultimoReporteZ);
-      status.textContent = "Cierre confirmado. Movimientos limpiados y Reporte Z guardado en Registro de reportes.";
+      document.getElementById("cierrePaso2Box").classList.add("hidden");
+      document.getElementById("cierrePaso3Box").classList.remove("hidden");
+      document.getElementById("pillStep2").className = "step-pill done";
+      document.getElementById("pillStep3").className = "step-pill active";
+      document.getElementById("zHeaderInfo").textContent = `${ultimoReporteZ.folio} · ${cajaActiva} · ${new Date(fecha).toLocaleString("es-NI")}`;
+      document.getElementById("zCardsGrid").innerHTML = `<div class="z-card"><h4>Córdobas</h4><div class="z-line"><span>Sistema:</span><strong>${sistema.factC.toFixed(2)} C$</strong></div><div class="z-line"><span>Declarado:</span><strong>${declarado.efC.toFixed(2)} C$</strong></div></div><div class="z-card"><h4>Dólares</h4><div class="z-line"><span>Sistema:</span><strong>${sistema.factD.toFixed(2)} $</strong></div><div class="z-line"><span>Declarado:</span><strong>${declarado.efD.toFixed(2)} $</strong></div></div><div class="z-card"><h4>Transferencias</h4><div class="z-line"><span>Sistema:</span><strong>${sistema.transfTotal.toFixed(2)} C$</strong></div><div class="z-line"><span>BAC/LAFISE/BAMPRO:</span><strong>${declarado.bancos.BAC}/${declarado.bancos.LAFISE}/${declarado.bancos.BAMPRO}</strong></div></div>`;
+      document.getElementById("zMovimientosBody").innerHTML = sistema.filasMov.map((m) => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${m.totalC.toFixed(2)}</td><td>${m.totalD.toFixed(2)}</td><td>${m.transfC.toFixed(2)}</td><td>${m.bancos}</td><td>${m.estado}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Sin movimientos.</td></tr>`;
+      const pdfBtn = document.getElementById("descargarPdfZBtn");
+      pdfBtn.disabled = false; pdfBtn.textContent = "Guardar Reporte Z en PDF";
+      pdfBtn.onclick = () => { pdfBtn.disabled = true; pdfBtn.textContent = "Reporte Z ya emitido (bloqueado)"; imprimirReporteZ(ultimoReporteZ); };
     };
 
-    document.getElementById("finalizarTurnoBtn").onclick = () => {
-      const cajaCerrada = cajaActiva;
-      ultimoReporteZ = null;
-      ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreBankBac", "cierreBankLafise", "cierreBankBampro", "cierreNota"]
-        .forEach((id) => { document.getElementById(id).value = ""; });
-      cajaActiva = null;
-      mostrarApertura(cajaCerrada);
-    };
-
-    document.getElementById("toggleScopeBtn").onclick = () => {
-      verTodasLasCajas = !verTodasLasCajas;
-      actualizarEstadoCajaUI();
-      renderInvoicesTable();
-    };
-
-    async function sincronizarPendientes() {
-      const status = document.getElementById("posStatus");
-      if (!sb) { status.textContent = "Configura Supabase para sincronizar."; return; }
-
-      const factLocal = leerLocal(STORAGE_FACTURAS).filter((f) => f._local);
-      const cierreLocal = leerLocal(STORAGE_CIERRES).filter((c) => c._local);
-      let subidas = 0;
-
-      if (factLocal.length) {
-        const rows = factLocal.map(({ id, _local, fecha, pagos_detalle, ...rest }) => rest);
-        const { error } = await sb.from("facturas").insert(rows);
-        if (!error) {
-          guardarLocal(STORAGE_FACTURAS, []);
-          subidas += rows.length;
-        }
-      }
-
-      if (cierreLocal.length) {
-        const rows = cierreLocal.map(({ _local, fecha, bancos_declarados, ...rest }) => rest);
-        const { error } = await sb.from("cierres_caja").insert(rows);
-        if (!error) {
-          guardarLocal(STORAGE_CIERRES, []);
-          subidas += rows.length;
-        }
-      }
-
-      status.textContent = subidas ? `Sincronizados ${subidas} registro(s) pendientes.` : "No hay pendientes por sincronizar.";
-      actualizarEstadoCajaUI();
-      await loadInvoices();
-    }
-
-    document.getElementById("syncLocalBtn").onclick = sincronizarPendientes;
-
-    function esProductoCrema(row) {
-      const sku = String(row.sku || "").toUpperCase();
-      const nombre = String(row.nombre || "").toLowerCase();
-      return sku.startsWith("FCR-") || nombre.includes("crema");
-    }
-
-    async function cargarCatalogoDesdeSupabase() {
-      if (!sb) return;
-      try {
-        const { data, error } = await sb
-          .from("productos")
-          .select("id, sku, nombre, unidad_medida, precio_base")
-          .order("id", { ascending: true });
-        if (error || !data?.length) return;
-
-        const chileMap = new Map();
-        const cremaMap = new Map();
-
-        for (const row of data) {
-          const targetMap = esProductoCrema(row) ? cremaMap : chileMap;
-          const sku = String(row.sku || "").toUpperCase();
-          const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
-          const baseNombre = String(row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
-
-          if (!targetMap.has(baseNombre)) targetMap.set(baseNombre, { nombre: baseNombre, variantes: [] });
-          targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
-        }
-
-        const chileValidos = Array.from(chileMap.values()).filter((p) => !p.nombre.toLowerCase().includes("crema"));
-        const cremaValidos = Array.from(cremaMap.values());
-
-        if (chileValidos.length) CATALOGO_FRUTAMIX.categorias[0].productos = chileValidos;
-        if (cremaValidos.length) CATALOGO_FRUTAMIX.categorias[1].productos = cremaValidos;
-
-        renderTabs();
-        renderProducts();
-      } catch (_) {}
-    }
+    document.getElementById("finalizarTurnoBtn").onclick = () => { const c = cajaActiva; ultimoReporteZ = null; cajaActiva = null; mostrarApertura(c); };
+    document.getElementById("toggleScopeBtn").onclick = () => { verTodasLasCajas = !verTodasLasCajas; actualizarEstadoCajaUI(); renderInvoicesTable(); };
+    document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
 
     function renderInvoicesTable() {
       const body = document.getElementById("invoicesBody");
-      const filas = verTodasLasCajas
-        ? facturasCache
-        : facturasCache.filter((f) => (f.caja || "Caja #1") === cajaActiva);
-
-      if (!filas.length) {
-        body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas para ${verTodasLasCajas ? "ninguna caja" : cajaActiva}.</td></tr>`;
-        return;
-      }
-
-      body.innerHTML = filas.map((f) => `
-        <tr>
-          <td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td>
-          <td>${f.caja ?? "-"}</td>
-          <td>${f.cajero ?? "-"}</td>
-          <td>${f.pago ?? "-"}</td>
-          <td>${Number(f.total || 0).toFixed(2)}</td>
-          <td>${Number(f.vuelto || 0).toFixed(2)}</td>
-          <td>${f.estado ?? "emitida"}</td>
-          <td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td>
-        </tr>
-      `).join("");
+      const filas = verTodasLasCajas ? facturasCache : facturasCache.filter((f) => (f.caja || "Caja #1") === cajaActiva);
+      body.innerHTML = filas.length
+        ? filas.map((f) => `<tr><td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td><td>${f.caja ?? "-"}</td><td>${f.cajero ?? "-"}</td><td>${f.pago ?? "-"}</td><td>${Number(f.total || 0).toFixed(2)}</td><td>${Number(f.vuelto || 0).toFixed(2)}</td><td>${f.estado ?? "emitida"}</td><td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td></tr>`).join("")
+        : `<tr><td colspan="8" class="muted">Sin facturas.</td></tr>`;
     }
 
     async function loadInvoices() {
       const locales = leerLocal(STORAGE_FACTURAS);
       let remotas = [];
-
       if (sb) {
         try {
-          const { data, error } = await sb
-            .from("facturas")
-            .select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at")
-            .order("id", { ascending: false })
-            .limit(50);
+          const { data, error } = await sb.from("facturas").select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at").order("id", { ascending: false }).limit(50);
           if (!error && Array.isArray(data)) remotas = data;
         } catch (_) {}
       }
-
       facturasCache = [...locales, ...remotas];
       renderInvoicesTable();
     }
 
-    document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
+    document.getElementById("syncLocalBtn").onclick = async () => {
+      if (!sb) return;
+      const factLocal = leerLocal(STORAGE_FACTURAS).filter((f) => f._local);
+      if (factLocal.length) {
+        const rows = factLocal.map(({ id, _local, fecha, pagos_detalle, ...rest }) => rest);
+        const { error } = await sb.from("facturas").insert(rows);
+        if (!error) { guardarLocal(STORAGE_FACTURAS, []); await loadInvoices(); }
+      }
+    };
 
     const sdkScript = document.createElement("script");
     sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-    sdkScript.onload = () => {
-      inicializarSupabase();
-      if (sesion && cajaActiva) {
-        actualizarEstadoCajaUI();
-        loadInvoices();
-        cargarCatalogoDesdeSupabase();
-      }
-    };
+    sdkScript.onload = () => { if (window.supabase?.createClient) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); };
     document.body.appendChild(sdkScript);
 
     mostrarLogin();
