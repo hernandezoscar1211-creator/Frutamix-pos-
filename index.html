@@ -103,10 +103,10 @@
   <section id="loginView" class="login-box">
     <h2 style="margin:0;">Frutamix#1 — Iniciar sesión</h2>
     <label>Usuario
-      <input id="loginUser" type="text" autocomplete="username" />
+      <input id="loginUser" type="text" autocomplete="off" />
     </label>
     <label>Contraseña
-      <input id="loginPass" type="password" autocomplete="current-password" />
+      <input id="loginPass" type="password" autocomplete="off" />
     </label>
     <button type="button" class="btn-green" id="loginBtn">Entrar</button>
     <div class="status-msg" id="loginStatus"></div>
@@ -246,12 +246,12 @@
       </div>
 
       <div id="voidAuthBox" style="margin-top:12px; display:grid; gap:10px; max-width:380px;">
-        <div class="muted">Autorización requerida (Oscar o Maria).</div>
+        <div class="muted">Autorización requerida.</div>
         <label>Usuario
-          <input id="voidUser" type="text" autocomplete="username" />
+          <input id="voidUser" type="text" autocomplete="off" />
         </label>
         <label>Contraseña
-          <input id="voidPass" type="password" autocomplete="current-password" />
+          <input id="voidPass" type="password" autocomplete="off" />
         </label>
         <button type="button" class="btn-orange" id="voidAuthBtn">Autorizar panel</button>
         <div class="status-msg" id="voidAuthStatus"></div>
@@ -412,9 +412,23 @@
       }
     }
 
+    function mostrarLogin() {
+      sesion = null;
+      anulacionAutorizada = null;
+      document.getElementById("cierrePanel").classList.add("hidden");
+      document.getElementById("voidModal").classList.add("hidden");
+      document.getElementById("openingView").classList.add("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+      document.getElementById("loginUser").value = "";
+      document.getElementById("loginPass").value = "";
+      document.getElementById("loginStatus").textContent = "";
+    }
+
     function mostrarApertura() {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
+      document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
       document.getElementById("openingUserInfo").textContent = `Turno de ${sesion.nombre}`;
       document.getElementById("openingCajaSelect").value = cajaEstado.caja || "Caja #1";
@@ -436,7 +450,7 @@
       cargarCatalogoDesdeSupabase();
     }
 
-    async function entrarLogin() {
+    function entrarLogin() {
       const user = document.getElementById("loginUser").value;
       const pass = document.getElementById("loginPass").value;
       const status = document.getElementById("loginStatus");
@@ -447,11 +461,6 @@
       }
       status.textContent = "";
       sesion = valid;
-      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
-      const savedCaja = sessionStorage.getItem("frutamix_caja");
-      if (savedCaja) {
-        try { cajaEstado = JSON.parse(savedCaja); } catch (_) {}
-      }
       if (cajaEstado.abierta) mostrarApp();
       else mostrarApertura();
     }
@@ -470,7 +479,6 @@
         return;
       }
       cajaEstado = { abierta: true, caja, fondoInicial: Number(fondo.toFixed(2)) };
-      sessionStorage.setItem("frutamix_caja", JSON.stringify(cajaEstado));
       if (sb) {
         await sb.from("cierres_caja").insert({
           caja,
@@ -484,34 +492,29 @@
     };
 
     document.getElementById("openRegisterBtn").onclick = () => {
+      if (!sesion) { mostrarLogin(); return; }
       if (!cajaEstado.abierta) mostrarApertura();
     };
 
     document.getElementById("closeRegisterBtn").onclick = () => {
+      if (!sesion) { mostrarLogin(); return; }
+      document.getElementById("openingView").classList.add("hidden");
       document.getElementById("cierrePanel").classList.remove("hidden");
+      document.getElementById("cierreStatus").textContent = "";
     };
 
     document.getElementById("ocultarCierreBtn").onclick = () => {
       document.getElementById("cierrePanel").classList.add("hidden");
     };
 
-    function cerrarSesionCompleta() {
-      sesion = null;
-      anulacionAutorizada = null;
+    document.getElementById("logoutBtn").onclick = () => {
       cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
-      sessionStorage.removeItem("frutamix_sesion");
-      sessionStorage.removeItem("frutamix_caja");
-      document.getElementById("cierrePanel").classList.add("hidden");
-      document.getElementById("voidModal").classList.add("hidden");
-      document.getElementById("appView").classList.add("hidden");
-      document.getElementById("openingView").classList.add("hidden");
-      document.getElementById("loginView").classList.remove("hidden");
-      document.getElementById("loginUser").value = "";
-      document.getElementById("loginPass").value = "";
-    }
-
-    document.getElementById("logoutBtn").onclick = cerrarSesionCompleta;
-    document.getElementById("openingLogoutBtn").onclick = cerrarSesionCompleta;
+      mostrarLogin();
+    };
+    document.getElementById("openingLogoutBtn").onclick = () => {
+      cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
+      mostrarLogin();
+    };
 
     function getTasa() {
       const val = parseFloat(document.getElementById("tasaInput").value);
@@ -707,7 +710,7 @@
       ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
         .forEach((id) => { document.getElementById(id).value = ""; });
       cajaEstado.abierta = false;
-      sessionStorage.setItem("frutamix_caja", JSON.stringify(cajaEstado));
+      document.getElementById("cierrePanel").classList.add("hidden");
       actualizarEstadoCajaUI();
       status.textContent = "Cierre enviado. Caja cerrada.";
     };
@@ -774,101 +777,4 @@
       document.getElementById("voidActionStatus").textContent = "";
       if (anulacionAutorizada) {
         document.getElementById("voidAuthBox").classList.add("hidden");
-        document.getElementById("voidContentBox").classList.remove("hidden");
-        document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${anulacionAutorizada.nombre}`;
-        loadVoidInvoices();
-      } else {
-        document.getElementById("voidAuthBox").classList.remove("hidden");
-        document.getElementById("voidContentBox").classList.add("hidden");
-      }
-    };
-
-    document.getElementById("closeVoidModalBtn").onclick = () => {
-      document.getElementById("voidModal").classList.add("hidden");
-    };
-
-    document.getElementById("voidAuthBtn").onclick = () => {
-      const valid = validarCredenciales(
-        document.getElementById("voidUser").value,
-        document.getElementById("voidPass").value
-      );
-      if (!valid) {
-        document.getElementById("voidAuthStatus").textContent = "Acceso denegado.";
-        return;
-      }
-      anulacionAutorizada = valid;
-      document.getElementById("voidUser").value = "";
-      document.getElementById("voidPass").value = "";
-      document.getElementById("voidAuthBox").classList.add("hidden");
-      document.getElementById("voidContentBox").classList.remove("hidden");
-      document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${valid.nombre}`;
-      loadVoidInvoices();
-    };
-
-    async function loadVoidInvoices() {
-      const body = document.getElementById("voidInvoicesBody");
-      if (!sb) { body.innerHTML = `<tr><td colspan="6" class="muted">Configura Supabase.</td></tr>`; return; }
-
-      const { data, error } = await sb
-        .from("facturas")
-        .select("id, correlativo, caja, cajero, total, estado")
-        .order("id", { ascending: false })
-        .limit(30);
-
-      if (error) { body.innerHTML = `<tr><td colspan="6" class="muted">${error.message}</td></tr>`; return; }
-      if (!data.length) { body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`; return; }
-
-      body.innerHTML = data.map((f) => `
-        <tr>
-          <td>${f.correlativo ?? f.id}</td>
-          <td>${f.caja ?? "-"}</td>
-          <td>${f.cajero ?? "-"}</td>
-          <td>${Number(f.total || 0).toFixed(2)}</td>
-          <td>${f.estado ?? "emitida"}</td>
-          <td>
-            ${f.estado === "anulada"
-              ? `<span class="muted">Anulada</span>`
-              : `<button type="button" class="btn-red" onclick="ejecutarAnulacion(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
-          </td>
-        </tr>
-      `).join("");
-    }
-
-    window.ejecutarAnulacion = async (id, correlativo) => {
-      if (!sb || !anulacionAutorizada) return;
-      const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación";
-      const { error } = await sb
-        .from("facturas")
-        .update({
-          estado: "anulada",
-          anulada_por: anulacionAutorizada.nombre,
-          motivo_anulacion: motivo
-        })
-        .eq("id", id);
-
-      if (error) {
-        document.getElementById("voidActionStatus").textContent = `Error: ${error.message}`;
-        return;
-      }
-      document.getElementById("voidActionStatus").textContent = `Factura ${correlativo} anulada.`;
-      await loadVoidInvoices();
-      await loadInvoices();
-    };
-
-    document.getElementById("refreshVoidInvoicesBtn").onclick = loadVoidInvoices;
-
-    const savedSesion = sessionStorage.getItem("frutamix_sesion");
-    const savedCaja = sessionStorage.getItem("frutamix_caja");
-    if (savedSesion) {
-      try {
-        sesion = JSON.parse(savedSesion);
-        if (savedCaja) cajaEstado = JSON.parse(savedCaja);
-        if (cajaEstado.abierta) mostrarApp();
-        else mostrarApertura();
-      } catch (_) {
-        cerrarSesionCompleta();
-      }
-    }
-  </script>
-</body>
-</html>
+        document.getElementById("voidContentBox").classList.remove("
