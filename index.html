@@ -282,7 +282,6 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const SUPABASE_URL = "TU_SUPABASE_URL";
     const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
@@ -359,10 +358,7 @@
       ]
     };
 
-    const sb = (SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY !== "TU_SUPABASE_ANON_KEY")
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-      : null;
-
+    let sb = null;
     let sesion = null;
     let cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
     let anulacionAutorizada = null;
@@ -370,8 +366,20 @@
     let pedido = [];
     let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
 
+    function inicializarSupabase() {
+      if (
+        window.supabase &&
+        typeof window.supabase.createClient === "function" &&
+        SUPABASE_URL.startsWith("https://") &&
+        SUPABASE_ANON_KEY.length > 20 &&
+        SUPABASE_ANON_KEY !== "TU_SUPABASE_ANON_KEY"
+      ) {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+    }
+
     function normalizarUsuario(valor) {
-      return (valor || "")
+      return String(valor || "")
         .trim()
         .toLowerCase()
         .normalize("NFD")
@@ -380,9 +388,9 @@
 
     function validarCredenciales(userInput, passInput) {
       const key = normalizarUsuario(userInput);
-      const pass = (passInput || "").trim();
+      const pass = String(passInput || "").trim();
       const found = USUARIOS[key];
-      if (!found || found.pass !== pass) return null;
+      if (!found || String(found.pass) !== pass) return null;
       return { key, nombre: found.nombre, rol: found.rol };
     }
 
@@ -466,6 +474,9 @@
     }
 
     document.getElementById("loginBtn").onclick = entrarLogin;
+    document.getElementById("loginUser").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") entrarLogin();
+    });
     document.getElementById("loginPass").addEventListener("keydown", (e) => {
       if (e.key === "Enter") entrarLogin();
     });
@@ -480,13 +491,15 @@
       }
       cajaEstado = { abierta: true, caja, fondoInicial: Number(fondo.toFixed(2)) };
       if (sb) {
-        await sb.from("cierres_caja").insert({
-          caja,
-          cajero: sesion.nombre,
-          efectivo_cordobas: cajaEstado.fondoInicial,
-          modo: "apertura",
-          observacion: "Apertura de caja"
-        });
+        try {
+          await sb.from("cierres_caja").insert({
+            caja,
+            cajero: sesion.nombre,
+            efectivo_cordobas: cajaEstado.fondoInicial,
+            modo: "apertura",
+            observacion: "Apertura de caja"
+          });
+        } catch (_) {}
       }
       mostrarApp();
     };
@@ -777,4 +790,98 @@
       document.getElementById("voidActionStatus").textContent = "";
       if (anulacionAutorizada) {
         document.getElementById("voidAuthBox").classList.add("hidden");
-        document.getElementById("voidContentBox").classList.remove("
+        document.getElementById("voidContentBox").classList.remove("hidden");
+        document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${anulacionAutorizada.nombre}`;
+        loadVoidInvoices();
+      } else {
+        document.getElementById("voidAuthBox").classList.remove("hidden");
+        document.getElementById("voidContentBox").classList.add("hidden");
+      }
+    };
+
+    document.getElementById("closeVoidModalBtn").onclick = () => {
+      document.getElementById("voidModal").classList.add("hidden");
+    };
+
+    document.getElementById("voidAuthBtn").onclick = () => {
+      const valid = validarCredenciales(
+        document.getElementById("voidUser").value,
+        document.getElementById("voidPass").value
+      );
+      if (!valid) {
+        document.getElementById("voidAuthStatus").textContent = "Acceso denegado.";
+        return;
+      }
+      anulacionAutorizada = valid;
+      document.getElementById("voidUser").value = "";
+      document.getElementById("voidPass").value = "";
+      document.getElementById("voidAuthBox").classList.add("hidden");
+      document.getElementById("voidContentBox").classList.remove("hidden");
+      document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${valid.nombre}`;
+      loadVoidInvoices();
+    };
+
+    async function loadVoidInvoices() {
+      const body = document.getElementById("voidInvoicesBody");
+      if (!sb) { body.innerHTML = `<tr><td colspan="6" class="muted">Configura Supabase.</td></tr>`; return; }
+
+      const { data, error } = await sb
+        .from("facturas")
+        .select("id, correlativo, caja, cajero, total, estado")
+        .order("id", { ascending: false })
+        .limit(30);
+
+      if (error) { body.innerHTML = `<tr><td colspan="6" class="muted">${error.message}</td></tr>`; return; }
+      if (!data.length) { body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`; return; }
+
+      body.innerHTML = data.map((f) => `
+        <tr>
+          <td>${f.correlativo ?? f.id}</td>
+          <td>${f.caja ?? "-"}</td>
+          <td>${f.cajero ?? "-"}</td>
+          <td>${Number(f.total || 0).toFixed(2)}</td>
+          <td>${f.estado ?? "emitida"}</td>
+          <td>
+            ${f.estado === "anulada"
+              ? `<span class="muted">Anulada</span>`
+              : `<button type="button" class="btn-red" onclick="ejecutarAnulacion(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    window.ejecutarAnulacion = async (id, correlativo) => {
+      if (!sb || !anulacionAutorizada) return;
+      const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación";
+      const { error } = await sb
+        .from("facturas")
+        .update({
+          estado: "anulada",
+          anulada_por: anulacionAutorizada.nombre,
+          motivo_anulacion: motivo
+        })
+        .eq("id", id);
+
+      if (error) {
+        document.getElementById("voidActionStatus").textContent = `Error: ${error.message}`;
+        return;
+      }
+      document.getElementById("voidActionStatus").textContent = `Factura ${correlativo} anulada.`;
+      await loadVoidInvoices();
+      await loadInvoices();
+    };
+
+    document.getElementById("refreshVoidInvoicesBtn").onclick = loadVoidInvoices;
+
+    const sdkScript = document.createElement("script");
+    sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    sdkScript.onload = () => {
+      inicializarSupabase();
+      if (sesion) actualizarEstadoCajaUI();
+    };
+    document.body.appendChild(sdkScript);
+
+    mostrarLogin();
+  </script>
+</body>
+</html>
