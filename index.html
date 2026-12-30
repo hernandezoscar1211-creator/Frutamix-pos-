@@ -13,15 +13,23 @@
     button.sec { background: #2d3748; }
     button.warn { background: #b45309; }
     button.del { background: #7f1d1d; padding: 8px 10px; }
-    select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    select, input, textarea { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
+    .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .badge-open { background: #14532d; color: #86efac; }
+    .badge-closed { background: #450a0a; color: #fca5a5; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .step-btn { background: #1c1c1c; border: 1px solid #333; color: #ddd; padding: 10px; border-radius: 8px; text-align: left; }
+    .step-btn.active { border-color: #22c55e; background: #132a1c; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
     .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 0; }
     .card small { color: #aaa; display: block; word-break: break-word; }
-    .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; min-width: 0; }
+    .panel, .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; min-width: 0; }
     .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #262626; }
     .box-calc { background: #141414; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; margin-top: 10px; min-width: 0; }
     .pay-line { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.75fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 8px; align-items: center; }
     .pay-line select, .pay-line input { min-width: 0; width: 100%; }
+    @media (max-width: 600px) { .steps { grid-template-columns: 1fr; } }
     @media (max-width: 440px) {
       .pay-line { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) auto; }
       .pay-line input[data-field="amount"] { grid-column: 1 / -1; }
@@ -51,11 +59,20 @@
 
   <div id="posView" class="hidden">
     <div class="row" style="justify-content:space-between;">
-      <h1>Frutamix#1 — Caja # 1 (Turno 2)</h1>
+      <div class="row" style="margin:0;">
+        <h1 style="margin:0;">Frutamix#1 — Caja # 1 (Turno 2)</h1>
+        <span id="shiftBadge" class="badge badge-closed">CERRADO</span>
+      </div>
       <div class="row" style="margin:0;">
         <span id="sessionUser" style="color:#aaa;"></span>
         <button id="btnLogout" type="button" class="sec">Cerrar sesión</button>
       </div>
+    </div>
+
+    <div class="steps">
+      <button id="tabStep1" type="button" class="step-btn active"><strong>Paso 1 · Abrir</strong><br><small>Fondo inicial y apertura</small></button>
+      <button id="tabStep2" type="button" class="step-btn"><strong>Paso 2 · Operar / Arqueo</strong><br><small>Ventas, cobros y conteo</small></button>
+      <button id="tabStep3" type="button" class="step-btn"><strong>Paso 3 · Cerrar</strong><br><small>Diferencia y bloqueo</small></button>
     </div>
 
     <div class="row">
@@ -64,6 +81,53 @@
       <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
     </div>
     <div id="msg"></div>
+
+    <!-- PASO 1: APERTURA -->
+    <div id="step1Panel" class="panel">
+      <h2>Paso 1 — Apertura de turno</h2>
+      <div class="row">
+        <label>Fondo inicial C$: <input id="openingCash" type="number" step="0.01" min="0" value="0" style="width:130px" /></label>
+        <button id="btnOpenShift" type="button">Abrir turno</button>
+        <button id="btnGoStep2" type="button" class="sec">Ir a Paso 2</button>
+      </div>
+      <small id="openInfo" style="color:#aaa;">Sin apertura registrada en este turno.</small>
+    </div>
+
+    <!-- PASO 2: OPERAR Y ARQUEO -->
+    <div id="step2Panel" class="panel hidden">
+      <h2>Paso 2 — Operación y arqueo en vivo</h2>
+      <div class="row">
+        <span>Fondo inicial: <strong><span id="sumOpening">0.00</span> C$</strong></span>
+        <span>Ventas emitidas: <strong><span id="sumSales">0.00</span> C$</strong></span>
+        <span>Esperado en caja: <strong><span id="sumExpected">0.00</span> C$</strong></span>
+      </div>
+
+      <h3>Conteo físico (Arqueo)</h3>
+      <div class="row">
+        <label>Efectivo C$: <input id="closeCashNio" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
+        <label>Efectivo USD: <input id="closeCashUsd" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
+        <label>Tarjeta/Transf. C$: <input id="closeDigital" type="number" step="0.01" min="0" placeholder="0.00" style="width:130px" /></label>
+      </div>
+      <div class="row" style="margin-bottom:0;">
+        <span>Total contado: <strong><span id="sumCounted">0.00</span> C$</strong></span>
+        <span>Balance arqueo: <strong id="sumDiff">0.00 C$</strong></span>
+        <button id="btnGoStep3" type="button" class="warn">Ir a Paso 3 (Cerrar)</button>
+      </div>
+    </div>
+
+    <!-- PASO 3: CIERRE -->
+    <div id="step3Panel" class="panel hidden">
+      <h2>Paso 3 — Cierre definitivo de turno</h2>
+      <div class="row">
+        <span>Esperado: <strong><span id="closeExpected">0.00</span> C$</strong></span>
+        <span>Contado: <strong><span id="closeCounted">0.00</span> C$</strong></span>
+        <span>Diferencia: <strong id="closeDiff">0.00 C$</strong></span>
+      </div>
+      <div class="row">
+        <input id="closeNote" type="text" placeholder="Observación de cierre (opcional)" style="flex:1; min-width:220px;" />
+        <button id="btnCloseShift" type="button" class="warn">Confirmar y cerrar turno</button>
+      </div>
+    </div>
 
     <h2>Catálogo</h2>
     <div id="catalog" class="grid">Cargando productos...</div>
@@ -138,6 +202,8 @@
 
     const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta', 'QR / Billetera', 'Mixto'];
     let currentSession = null;
+    let activeShift = null;
+    let shiftSalesC = 0;
     let products = [];
     const cart = new Map();
     let payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
@@ -149,6 +215,146 @@
       const r = Number(document.getElementById('fxRate').value);
       return r > 0 ? r : 36.6;
     };
+
+    function setStep(step) {
+      [1, 2, 3].forEach(n => {
+        document.getElementById(`tabStep${n}`).classList.toggle('active', n === step);
+        document.getElementById(`step${n}Panel`).classList.toggle('hidden', n !== step);
+      });
+    }
+
+    function isShiftOpen() {
+      return Boolean(activeShift && activeShift.estado === 'abierto');
+    }
+
+    function formatDiffText(diff) {
+      if (Math.abs(diff) < 0.01) return { text: '0.00 C$ (Cuadrado)', cls: 'status-ok' };
+      if (diff > 0) return { text: `Vuelto / Sobrante: +${diff.toFixed(2)} C$`, cls: 'status-ok' };
+      return { text: `Faltante: ${diff.toFixed(2)} C$`, cls: 'status-err' };
+    }
+
+    function updateShiftUI() {
+      const open = isShiftOpen();
+      const badge = document.getElementById('shiftBadge');
+      badge.textContent = open ? `ABIERTO #${activeShift.id}` : 'CERRADO';
+      badge.className = `badge ${open ? 'badge-open' : 'badge-closed'}`;
+
+      document.getElementById('btnOpenShift').disabled = open;
+      document.getElementById('btnCloseShift').disabled = !open;
+      document.getElementById('btnCharge').disabled = !open;
+      document.getElementById('btnTest').disabled = !open;
+
+      const opening = Number(activeShift?.fondo_inicial_cordobas ?? document.getElementById('openingCash').value ?? 0);
+      const expected = opening + shiftSalesC;
+      const rate = getRate();
+      const counted =
+        Number(document.getElementById('closeCashNio').value || 0) +
+        Number(document.getElementById('closeCashUsd').value || 0) * rate +
+        Number(document.getElementById('closeDigital').value || 0);
+      const diff = counted - expected;
+      const diffFmt = formatDiffText(diff);
+
+      document.getElementById('sumOpening').textContent = opening.toFixed(2);
+      document.getElementById('sumSales').textContent = shiftSalesC.toFixed(2);
+      document.getElementById('sumExpected').textContent = expected.toFixed(2);
+      document.getElementById('sumCounted').textContent = counted.toFixed(2);
+
+      const sumDiffEl = document.getElementById('sumDiff');
+      sumDiffEl.textContent = diffFmt.text;
+      sumDiffEl.className = diffFmt.cls;
+
+      document.getElementById('closeExpected').textContent = expected.toFixed(2);
+      document.getElementById('closeCounted').textContent = counted.toFixed(2);
+      const closeDiffEl = document.getElementById('closeDiff');
+      closeDiffEl.textContent = diffFmt.text;
+      closeDiffEl.className = diffFmt.cls;
+
+      document.getElementById('openInfo').textContent = activeShift
+        ? `Último registro #${activeShift.id} · Estado: ${activeShift.estado} · Fondo: ${Number(activeShift.fondo_inicial_cordobas || 0).toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
+        : 'Sin apertura registrada en este turno.';
+    }
+
+    async function loadShift() {
+      const { data, error } = await supabase
+        .from('turnos_caja')
+        .select('*')
+        .eq('turno_id', CTX.turno_id)
+        .order('id', { ascending: false })
+        .limit(1);
+
+      if (error) {
+        setMsg('Aviso turnos_caja: ' + error.message, true);
+        activeShift = null;
+        updateShiftUI();
+        return;
+      }
+
+      activeShift = data?.[0] || null;
+      if (activeShift?.fondo_inicial_cordobas != null) {
+        document.getElementById('openingCash').value = Number(activeShift.fondo_inicial_cordobas).toFixed(2);
+      }
+      updateShiftUI();
+      if (isShiftOpen()) setStep(2);
+    }
+
+    async function openShift() {
+      const fondo = Number(document.getElementById('openingCash').value || 0);
+      if (fondo < 0) return setMsg('El fondo inicial no puede ser negativo.', true);
+
+      const { data, error } = await supabase
+        .from('turnos_caja')
+        .insert({
+          sucursal_id: CTX.sucursal_id,
+          caja_id: CTX.caja_id,
+          turno_id: CTX.turno_id,
+          estado: 'abierto',
+          fondo_inicial_cordobas: fondo,
+          usuario_apertura: currentSession?.name || 'Oscar'
+        })
+        .select()
+        .single();
+
+      if (error) return setMsg('Error al abrir turno: ' + error.message, true);
+      activeShift = data;
+      updateShiftUI();
+      setStep(2);
+      setMsg(`Paso 1 listo: turno #${data.id} abierto con fondo inicial de ${fondo.toFixed(2)} C$.`);
+    }
+
+    async function closeShift() {
+      if (!isShiftOpen()) return setMsg('No hay un turno abierto para cerrar.', true);
+      const rate = getRate();
+      const cashNio = Number(document.getElementById('closeCashNio').value || 0);
+      const cashUsd = Number(document.getElementById('closeCashUsd').value || 0);
+      const digital = Number(document.getElementById('closeDigital').value || 0);
+      const opening = Number(activeShift.fondo_inicial_cordobas || 0);
+      const expected = opening + shiftSalesC;
+      const counted = cashNio + (cashUsd * rate) + digital;
+      const diff = Number((counted - expected).toFixed(2));
+      const note = document.getElementById('closeNote').value.trim();
+
+      const { data, error } = await supabase
+        .from('turnos_caja')
+        .update({
+          estado: 'cerrado',
+          efectivo_cierre_cordobas: cashNio,
+          efectivo_cierre_dolares: cashUsd,
+          digital_cierre_cordobas: digital,
+          total_esperado_cordobas: expected,
+          diferencia_cordobas: diff,
+          observacion_cierre: note || 'Cierre normal de turno',
+          usuario_cierre: currentSession?.name || 'Oscar',
+          cerrado_en: new Date().toISOString()
+        })
+        .eq('id', activeShift.id)
+        .select()
+        .single();
+
+      if (error) return setMsg('Error al cerrar turno: ' + error.message, true);
+      activeShift = data;
+      updateShiftUI();
+      setMsg(`Paso 3 listo: turno #${data.id} cerrado. ${formatDiffText(diff).text}`);
+    }
 
     function getTotal() {
       let sum = 0;
@@ -313,6 +519,8 @@
     }
 
     async function createInvoice(totalOverride = null) {
+      if (!isShiftOpen()) return setMsg('Abre el turno en el Paso 1 antes de facturar.', true);
+
       const calc = calcPayment();
       const total = totalOverride ?? calc.totalC;
 
@@ -371,10 +579,16 @@
         .order('id', { ascending: false });
       if (error) return setMsg('Error facturas: ' + error.message, true);
 
+      const rows = data || [];
+      shiftSalesC = rows
+        .filter(f => f.estado === 'emitida')
+        .reduce((acc, f) => acc + Number(f.total_cordobas ?? f.total ?? 0), 0);
+      updateShiftUI();
+
       const rate = getRate();
       const canAnnul = Boolean(currentSession?.canAnnul);
       const body = document.getElementById('invoicesBody');
-      body.innerHTML = (data || []).map(f => {
+      body.innerHTML = rows.map(f => {
         const corr = f.numero_correlativo || f.correlativo || '-';
         const montoC = Number(f.total_cordobas ?? f.total ?? 0);
         const fRate = Number(f.tasa_cambio || rate);
@@ -435,6 +649,7 @@
       document.getElementById('posView').classList.remove('hidden');
       renderPayLines();
       await loadProducts();
+      await loadShift();
       await loadInvoices();
       renderCart();
     }
@@ -470,6 +685,24 @@
       document.getElementById('loginView').classList.remove('hidden');
     };
 
+    document.getElementById('tabStep1').onclick = () => setStep(1);
+    document.getElementById('tabStep2').onclick = () => setStep(2);
+    document.getElementById('tabStep3').onclick = () => setStep(3);
+    document.getElementById('btnGoStep2').onclick = () => setStep(2);
+    document.getElementById('btnGoStep3').onclick = () => setStep(3);
+
+    document.getElementById('btnOpenShift').onclick = openShift;
+    document.getElementById('btnCloseShift').onclick = closeShift;
+    ['openingCash', 'closeCashNio', 'closeCashUsd', 'closeDigital', 'fxRate'].forEach(id => {
+      const el = document.getElementById(id);
+      const fn = () => {
+        updateShiftUI();
+        if (id === 'fxRate') { calcPayment(); loadInvoices(); }
+      };
+      el.addEventListener('input', fn);
+      el.addEventListener('change', fn);
+    });
+
     document.getElementById('btnAddPay').onclick = () => {
       if (payLines.length >= 3) return;
       payLines.push({ method: 'Transferencia', currency: 'NIO', amount: '' });
@@ -484,11 +717,6 @@
     };
     document.getElementById('btnTest').onclick = () => createInvoice(100);
     document.getElementById('btnCharge').onclick = () => createInvoice();
-    ['fxRate'].forEach(id => {
-      document.getElementById(id).addEventListener('input', () => { calcPayment(); loadInvoices(); });
-      document.getElementById(id).addEventListener('change', () => { calcPayment(); loadInvoices(); });
-    });
   </script>
 </body>
 </html>
-
