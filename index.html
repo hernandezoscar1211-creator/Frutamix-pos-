@@ -91,7 +91,7 @@
     <h2 style="margin:0;">Frutamix#1 — Iniciar sesión</h2>
     <div class="muted">Ingresa tu usuario y contraseña para abrir el turno.</div>
     <label>Usuario
-      <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Maria o Admin" />
+      <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Maria o Oscar" />
     </label>
     <label>Contraseña
       <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
@@ -215,8 +215,8 @@
 
     // Reemplaza por validación en servidor/Supabase Auth antes de producción
     const USUARIOS_DEMO = {
-      maria: { nombre: "María", pass: "1234", rol: "cajero" },
-      oscar: { nombre: "Oscar", pass: "2026", rol: "admin" }
+      maria: { nombre: "María", pass: "1211", rol: "cajero" },
+      oscar: { nombre: "Oscar", pass: "2212", rol: "admin" }
     };
 
     const CATALOGO_FRUTAMIX = {
@@ -269,6 +269,14 @@
     let pedido = [];
     let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
 
+    function normalizarUsuario(valor) {
+      return (valor || "")
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    }
+
     function aplicarPermisos() {
       const esAdmin = sesion?.rol === "admin";
       document.getElementById("anulacionLink").classList.toggle("hidden", !esAdmin);
@@ -277,9 +285,9 @@
         `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
     }
 
-    document.getElementById("loginBtn").onclick = async () => {
-      const userKey = document.getElementById("loginUser").value.trim().toLowerCase();
-      const pass = document.getElementById("loginPass").value;
+    async function entrarAlSistema() {
+      const userKey = normalizarUsuario(document.getElementById("loginUser").value);
+      const pass = document.getElementById("loginPass").value.trim();
       const status = document.getElementById("loginStatus");
       const found = USUARIOS_DEMO[userKey];
 
@@ -300,7 +308,12 @@
       renderPayments();
       await loadInvoices();
       await cargarCatalogoDesdeSupabase();
-    };
+    }
+
+    document.getElementById("loginBtn").onclick = entrarAlSistema;
+    document.getElementById("loginPass").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") entrarAlSistema();
+    });
 
     document.getElementById("logoutBtn").onclick = () => {
       sesion = null;
