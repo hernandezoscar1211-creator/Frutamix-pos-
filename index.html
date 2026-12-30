@@ -353,7 +353,7 @@
       const cat = CATALOGO_FRUTAMIX.categorias.find((c) => c.id === categoriaActiva);
       grid.innerHTML = "";
       if (!cat || !cat.productos.length) {
-        grid.innerHTML = `<div class="muted">Carpeta vacía por ahora.</div>`;
+        grid.innerHTML = `<div class="muted">Sin productos aún en ${cat ? cat.titulo : "esta carpeta"}. Agrégalos en Supabase con prefijo <strong>FCR-</strong> o en el arreglo local.</div>`;
         return;
       }
       cat.productos.forEach((prod) => {
