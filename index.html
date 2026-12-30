@@ -1,810 +1,534 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Frutamix#1 POS</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frutamix#1 — POS</title>
   <style>
-    html, body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; overflow-x: hidden; box-sizing: border-box; }
-    *, *::before, *::after { box-sizing: border-box; }
-    h1, h2, h3 { margin: 0 0 12px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
-    button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
-    button.sec { background: #2d3748; }
-    button.warn { background: #b45309; }
-    button.del { background: #7f1d1d; padding: 8px 10px; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; max-width: 100%; }
-    .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
-    .badge-open { background: #14532d; color: #86efac; }
-    .badge-closed { background: #450a0a; color: #fca5a5; }
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-    .step-btn { background: #1c1c1c; border: 1px solid #333; color: #ddd; padding: 10px; border-radius: 8px; text-align: left; }
-    .step-btn.active { border-color: #f59e0b; background: #2b1d0c; color: #fff; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
-    .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 0; }
-    .card small { color: #aaa; display: block; word-break: break-word; }
-    .panel, .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; min-width: 0; }
-    .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #262626; }
-    .box-calc { background: #141414; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; margin-top: 10px; min-width: 0; }
-    .pay-line { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.75fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 8px; align-items: center; }
-    .pay-line select, .pay-line input { min-width: 0; width: 100%; }
-    @media (max-width: 600px) { .steps { grid-template-columns: 1fr; } }
-    @media (max-width: 440px) {
-      .pay-line { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) auto; }
-      .pay-line input[data-field="amount"] { grid-column: 1 / -1; }
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --card: #1f2430;
+      --border: #2e3545;
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --green: #1f8a4c;
+      --green-hover: #25a159;
+      --orange: #b85d19;
+      --btn: #2d3444;
+      --accent: #3b82f6;
     }
-    .status-ok { color: #4ade80; font-weight: 700; }
-    .status-err { color: #f87171; font-weight: 700; }
-    .muted { color: #a3a3a3; font-style: italic; }
-    .login-box { max-width: 380px; margin: 48px auto; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 20px; }
-    .login-box input { width: 100%; margin-bottom: 10px; }
-    .table-wrap { width: 100%; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-    .modal-card { background: #fff; color: #111; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; border-radius: 10px; padding: 18px; }
-    .modal-card pre { background: #f3f4f6; padding: 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; margin: 10px 0; }
-    .modal-card table { color: #111; font-size: 12px; }
-    .modal-card th, .modal-card td { border-bottom: 1px solid #ddd; padding: 5px 4px; }
-    #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
-    .hidden { display: none; }
-    @media print {
-      body > :not(#zModal) { display: none !important; }
-      #zModal { position: static; background: none; padding: 0; max-height: none; overflow: visible; }
-      .modal-card { max-height: none; overflow: visible; box-shadow: none; }
-      .no-print { display: none !important; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
     }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .topbar h1 { margin: 0; font-size: 1.2rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, button, a.btn {
+      border-radius: 8px; border: 1px solid var(--border); padding: 9px 12px;
+      font-size: 0.95rem; color: var(--text); background: var(--card); text-decoration: none;
+    }
+    button, a.btn { cursor: pointer; font-weight: 600; }
+    .btn-green { background: var(--green); border-color: transparent; }
+    .btn-green:hover { background: var(--green-hover); }
+    .btn-orange { background: var(--orange); border-color: transparent; }
+    .btn-secondary { background: var(--btn); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab.active { background: var(--accent); border-color: transparent; }
+    .grid-pos { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    @media (max-width: 840px) { .grid-pos { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; margin-top: 12px; }
+    .prod-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .prod-title { font-weight: 700; }
+    .variants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .variants button { padding: 7px 6px; font-size: 0.82rem; background: var(--green); border: none; }
+    .order-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem;
+    }
+    .pay-row { display: grid; grid-template-columns: 1fr 78px 1fr auto; gap: 6px; margin-bottom: 8px; }
+    .summary { margin-top: 12px; display: grid; gap: 6px; font-size: 0.95rem; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .blind-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px;
+    }
+    .blind-grid label { display: grid; gap: 4px; font-size: 0.88rem; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    .muted { color: var(--muted); }
+    .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
   </style>
 </head>
 <body>
-
-  <div id="loginView" class="login-box">
-    <h2>Iniciar sesión — Frutamix#1</h2>
-    <label for="loginUser">Usuario</label>
-    <input id="loginUser" type="text" autocomplete="username" placeholder="Oscar o María" />
-    <label for="loginPass">Contraseña</label>
-    <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••" />
-    <button id="btnLogin" type="button" style="width:100%">Entrar al POS</button>
-    <div id="loginMsg" style="margin-top:10px; color:#f87171; min-height:20px;"></div>
-  </div>
-
-  <div id="posView" class="hidden">
-    <div class="row" style="justify-content:space-between;">
-      <div class="row" style="margin:0;">
-        <h1 style="margin:0;">Frutamix#1 — Caja #1</h1>
-        <span id="shiftBadge" class="badge badge-closed">CERRADO</span>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1>Frutamix#1 — Punto de venta</h1>
+        <div class="muted" id="configNotice">Configura tu URL y anon key de Supabase en el script.</div>
       </div>
-      <div class="row" style="margin:0;">
-        <span id="sessionUser" style="color:#aaa;"></span>
-        <button id="btnLogout" type="button" class="sec">Cerrar sesión</button>
-      </div>
-    </div>
-
-    <div class="row">
-      <button id="btnReload" type="button" class="sec">Actualizar facturas</button>
-      <button id="btnTest" type="button">Nueva factura prueba (100)</button>
-      <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
-      <select id="scopeFilter">
-        <option value="mine">Solo mi usuario</option>
-        <option value="all">Todos en caja</option>
-      </select>
-      <button id="btnOpenClosePanel" type="button" class="warn">Cierre de caja (3 pasos)</button>
-    </div>
-    <div id="msg"></div>
-
-    <div id="openPanel" class="panel">
-      <h2>Apertura de caja (Paso único)</h2>
-      <div class="row">
-        <label>Monto de apertura C$: <input id="openingCash" type="number" step="0.01" min="0" value="0" style="width:150px" /></label>
-        <button id="btnOpenShift" type="button">Abrir turno</button>
-      </div>
-      <small id="openInfo" style="color:#aaa;">Ingresa solo el monto inicial para abrir el turno.</small>
-    </div>
-
-    <div id="closeWizard" class="panel hidden">
-      <div class="row" style="justify-content:space-between;">
-        <h2 style="margin:0;">Cierre de caja</h2>
-        <button id="btnHideCloseWizard" type="button" class="sec">Volver a operar</button>
-      </div>
-
-      <div class="steps">
-        <button id="cTab1" type="button" class="step-btn active"><strong>Paso 1 · Fondo inicial</strong><br><small>Confirmar monto completo</small></button>
-        <button id="cTab2" type="button" class="step-btn"><strong>Paso 2 · Arqueo y ventas</strong><br><small>Conteo + ventas acumuladas</small></button>
-        <button id="cTab3" type="button" class="step-btn"><strong>Paso 3 · Reporte Z</strong><br><small>Comparación y cierre</small></button>
-      </div>
-
-      <div id="cStep1" class="box-calc">
-        <h3>Paso 1 — Confirmación de monto de apertura</h3>
-        <p style="margin:0 0 10px; color:#ddd;">
-          Monto de apertura registrado: <strong><span id="cOpeningVal">0.00</span> C$</strong>
-        </p>
-        <label class="row" style="cursor:pointer;">
-          <input id="chkOpeningComplete" type="checkbox" style="width:20px;height:20px;" />
-          <span>Confirmo que al cerrar el monto de apertura está completo en caja.</span>
+      <div class="controls">
+        <label>Caja:
+          <select id="cajaSelect">
+            <option value="Caja #1">Caja #1</option>
+            <option value="Caja #2">Caja #2</option>
+          </select>
         </label>
-        <button id="btnToCStep2" type="button">Siguiente: Paso 2 (Arqueo)</button>
+        <label>Cajero:
+          <select id="cajeroSelect">
+            <option value="María">María</option>
+            <option value="Oscar">Oscar</option>
+          </select>
+        </label>
+        <label>Tasa C$/$:
+          <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
+        </label>
+        <a class="btn btn-secondary" href="anulacion.html">Panel anulación</a>
       </div>
+    </header>
 
-      <div id="cStep2" class="box-calc hidden">
-        <h3>Paso 2 — Arqueo y operaciones (ventas del turno)</h3>
-        <div class="row">
-          <span>Ventas emitidas (sistema): <strong><span id="cSalesSys">0.00</span> C$</strong></span>
-          <span>Anuladas: <strong><span id="cVoidSys">0.00</span> C$</strong></span>
-          <span>Facturas emitidas: <strong><span id="cCountSys">0</span></strong></span>
-        </div>
-        <div class="row">
-          <label>Efectivo C$: <input id="closeCashNio" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
-          <label>Efectivo USD: <input id="closeCashUsd" type="number" step="0.01" min="0" placeholder="0.00" style="width:120px" /></label>
-          <label>Tarjeta/Transf. C$: <input id="closeDigital" type="number" step="0.01" min="0" placeholder="0.00" style="width:130px" /></label>
-        </div>
-        <div class="row" style="margin-bottom:0;">
-          <button id="btnBackCStep1" type="button" class="sec">Atrás</button>
-          <button id="btnToCStep3" type="button">Siguiente: Paso 3 (Reporte Z)</button>
-        </div>
-      </div>
+    <div class="grid-pos">
+      <section class="panel">
+        <div class="tabs" id="categoryTabs"></div>
+        <div class="products" id="productsGrid"></div>
+      </section>
 
-      <div id="cStep3" class="box-calc hidden">
-        <h3>Paso 3 — Comparación Reporte Z (Sistema vs. Ingresado)</h3>
-        <table>
-          <thead>
-            <tr><th>Concepto</th><th>Sistema</th><th>Ingresado / Conteo</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Fondo de apertura</td><td><span id="cmpOpenSys">0.00</span> C$</td><td><span id="cmpOpenChk">Pendiente</span></td></tr>
-            <tr><td>Ventas emitidas</td><td><span id="cmpSalesSys">0.00</span> C$</td><td>—</td></tr>
-            <tr><td>Total esperado en caja</td><td><span id="cmpExpectedSys">0.00</span> C$</td><td>—</td></tr>
-            <tr><td>Conteo físico total</td><td>—</td><td><strong><span id="cmpCounted">0.00</span> C$</strong></td></tr>
-            <tr>
-              <td>Sobrante / Faltante</td>
-              <td colspan="2"><span class="muted">Oculto hasta confirmar cierre</span></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="row" style="margin-top:10px; margin-bottom:0;">
-          <input id="closeNote" type="text" placeholder="Observación de cierre (opcional)" style="flex:1; min-width:200px;" />
-          <button id="btnBackCStep2" type="button" class="sec">Atrás</button>
-          <button id="btnCloseShift" type="button" class="warn">Confirmar cierre y generar Z</button>
+      <aside class="panel">
+        <h2 style="margin: 0 0 10px;">Pedido del cliente</h2>
+        <div id="orderList" class="muted">Sin productos agregados.</div>
+
+        <div style="margin-top: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong>Métodos de pago (hasta 3)</strong>
+            <button type="button" class="btn-secondary" id="addPayBtn">+ Agregar método</button>
+          </div>
+          <div id="paymentsList"></div>
         </div>
-      </div>
+
+        <div class="summary">
+          <div>Total factura: <strong id="totalCordobas">0.00 C$</strong> / <span id="totalDolares">0.00 $</span></div>
+          <div>Cubierto: <strong id="cubiertoCordobas">0.00 C$</strong></div>
+          <div>Restante / Vuelto: <strong id="vueltoCordobas">0.00 C$</strong></div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="clearOrderBtn">Limpiar</button>
+          <button type="button" class="btn-green" id="checkoutBtn">Cobrar y facturar</button>
+        </div>
+        <div class="status-msg" id="posStatus"></div>
+      </aside>
     </div>
 
-    <h2>Catálogo</h2>
-    <div id="catalog" class="grid">Cargando productos...</div>
-
-    <div class="cart">
-      <h2>Pedido del cliente</h2>
-      <div id="cartItems">Sin productos agregados.</div>
-
-      <div class="box-calc">
-        <div class="row" style="justify-content:space-between;">
-          <strong>Métodos de pago (hasta 3):</strong>
-          <button id="btnAddPay" type="button" class="sec">+ Agregar método</button>
-        </div>
-        <div id="payLines"></div>
-        <div class="row" style="justify-content:space-between; margin-top:8px; margin-bottom:4px;">
-          <span>Total factura: <strong><span id="totalC">0.00</span> C$ / <span id="totalUsd">0.00</span> $</strong></span>
-          <span>Cubierto: <strong><span id="paidC">0.00</span> C$</strong></span>
-        </div>
-        <div class="row" style="justify-content:space-between; margin-bottom:0;">
-          <span id="balanceLabel">Estado: <strong>0.00 C$</strong></span>
-          <small id="cashlessNote" style="color:#aaa;"></small>
-        </div>
+    <section class="panel">
+      <h2 style="margin: 0;">Cierre de caja a ciegas</h2>
+      <div class="muted">Declara el conteo físico del turno. Por control interno, el sistema no muestra totales esperados ni diferencias aquí.</div>
+      <div class="blind-grid">
+        <label>Efectivo contado (C$)
+          <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" placeholder="0.00" />
+        </label>
+        <label>Efectivo contado ($)
+          <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" placeholder="0.00" />
+        </label>
+        <label>Transferencias declaradas (C$)
+          <input id="cierreTransferencias" type="number" step="0.01" min="0" placeholder="0.00" />
+        </label>
+        <label>Tarjetas declaradas (C$)
+          <input id="cierreTarjetas" type="number" step="0.01" min="0" placeholder="0.00" />
+        </label>
+        <label>Observación del turno
+          <input id="cierreNota" type="text" placeholder="Ej. Billetes rotos o cambio" />
+        </label>
       </div>
-
-      <div class="row" style="margin-top:12px; justify-content:space-between;">
-        <strong>Total: <span id="cartTotal">0.00</span> C$ / <span id="cartTotalUsd">0.00</span> $</strong>
-        <div class="row" style="margin:0;">
-          <button id="btnClear" type="button" class="sec">Limpiar</button>
-          <button id="btnCharge" type="button">Cobrar y facturar</button>
-        </div>
+      <div class="actions">
+        <button type="button" class="btn-orange" id="enviarCierreBtn">Enviar cierre a ciegas</button>
       </div>
-    </div>
+      <div class="status-msg" id="cierreStatus"></div>
+    </section>
 
-    <h2>Facturas</h2>
-    <div class="table-wrap">
+    <section class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h2 style="margin: 0;">Facturas</h2>
+        <button type="button" class="btn-secondary" id="refreshInvoicesBtn">Actualizar</button>
+      </div>
       <table>
         <thead>
           <tr>
-            <th>ID</th><th>Correlativo</th><th>Usuario</th><th>Pago</th>
-            <th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
+            <th>Correlativo</th>
+            <th>Caja</th>
+            <th>Cajero</th>
+            <th>Pago</th>
+            <th>Total C$</th>
+            <th>Vuelto</th>
+            <th>Estado</th>
+            <th>Acción</th>
           </tr>
         </thead>
-        <tbody id="invoicesBody"></tbody>
+        <tbody id="invoicesBody">
+          <tr><td colspan="8" class="muted">Cargando facturas...</td></tr>
+        </tbody>
       </table>
-    </div>
+    </section>
   </div>
 
-  <div id="zModal" class="modal hidden">
-    <div class="modal-card">
-      <h3 style="margin:0 0 6px;">Reporte Z — Frutamix#1</h3>
-      <pre id="zText"></pre>
-      <h4 style="margin:10px 0 6px;">Historial de ventas del turno</h4>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Correlativo</th><th>Usuario</th><th>Pago</th><th>Total C$</th><th>Estado</th></tr>
-          </thead>
-          <tbody id="zHistoryBody"></tbody>
-        </table>
-      </div>
-      <div id="zMailStatus" style="font-size:13px; margin:10px 0;"></div>
-      <div class="row no-print" style="margin:0; justify-content:flex-end;">
-        <a id="btnMailFallback" class="sec" href="#" style="text-decoration:none; color:#fff; padding:10px 14px; border-radius:6px; font-weight:600;">Correo (respaldo)</a>
-        <button type="button" class="sec" id="btnPrintZ">Guardar PDF / Imprimir</button>
-        <button type="button" id="btnCloseZ">Listo</button>
-      </div>
-    </div>
-  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = "TU_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
 
-  <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
-    const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
-    const REPORT_Z_ENDPOINT = '';
-    const REPORT_Z_EMAIL = 'Hernandezoscar1211@gmail.com';
-
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2 };
-
-    const normalizeText = (v = '') =>
-      String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-
-    const LOCAL_USERS = [
-      { id: 2, name: 'Oscar', key: 'oscar', pin: '2212', role: 'vendedor', canAnnul: true },
-      { id: 3, name: 'María', key: 'maria', pin: '1211', role: 'vendedor', canAnnul: true }
-    ];
-
-    const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta', 'QR / Billetera', 'Mixto'];
-    let currentSession = null;
-    let activeShift = null;
-    let shiftInvoices = [];
-    let shiftSalesC = 0;
-    let shiftVoidC = 0;
-    let shiftCount = 0;
-    let products = [];
-    const cart = new Map();
-    let payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
-    let closeStep = 1;
-
-    const $msg = document.getElementById('msg');
-    const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
-    const getRate = () => Math.max(1, Number(document.getElementById('fxRate').value || 36.6));
-    const isShiftOpen = () => Boolean(activeShift && activeShift.estado === 'abierto');
-
-    function setCloseStep(n) {
-      closeStep = n;
-      [1, 2, 3].forEach(i => {
-        document.getElementById(`cTab${i}`).classList.toggle('active', i === n);
-        document.getElementById(`cStep${i}`).classList.toggle('hidden', i !== n);
-      });
-    }
-
-    function getCounted() {
-      const rate = getRate();
-      return (
-        Number(document.getElementById('closeCashNio').value || 0) +
-        Number(document.getElementById('closeCashUsd').value || 0) * rate +
-        Number(document.getElementById('closeDigital').value || 0)
-      );
-    }
-
-    function clearPanelAfterClose() {
-      cart.clear();
-      payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
-      renderPayLines();
-      renderCart();
-
-      shiftInvoices = [];
-      shiftSalesC = 0;
-      shiftVoidC = 0;
-      shiftCount = 0;
-
-      document.getElementById('invoicesBody').innerHTML = '<tr><td colspan="8" style="color:#aaa;">Caja cerrada — sin facturas activas en panel.</td></tr>';
-      document.getElementById('closeCashNio').value = '';
-      document.getElementById('closeCashUsd').value = '';
-      document.getElementById('closeDigital').value = '';
-      document.getElementById('closeNote').value = '';
-      document.getElementById('openingCash').value = '0';
-      document.getElementById('chkOpeningComplete').checked = false;
-      document.getElementById('closeWizard').classList.add('hidden');
-      setCloseStep(1);
-      updateShiftUI();
-    }
-
-    function updateShiftUI() {
-      const open = isShiftOpen();
-      const badge = document.getElementById('shiftBadge');
-      badge.textContent = open ? `ABIERTO #${activeShift.id}` : 'CERRADO';
-      badge.className = `badge ${open ? 'badge-open' : 'badge-closed'}`;
-
-      document.getElementById('openPanel').classList.toggle('hidden', open);
-      document.getElementById('btnOpenClosePanel').disabled = !open;
-      if (!open) document.getElementById('closeWizard').classList.add('hidden');
-
-      document.getElementById('btnCharge').disabled = !open;
-      document.getElementById('btnTest').disabled = !open;
-
-      const opening = Number(activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas ?? document.getElementById('openingCash').value ?? 0);
-      const expected = opening + shiftSalesC;
-      const counted = getCounted();
-      const checked = document.getElementById('chkOpeningComplete').checked;
-
-      document.getElementById('cOpeningVal').textContent = opening.toFixed(2);
-      document.getElementById('cSalesSys').textContent = shiftSalesC.toFixed(2);
-      document.getElementById('cVoidSys').textContent = shiftVoidC.toFixed(2);
-      document.getElementById('cCountSys').textContent = String(shiftCount);
-
-      document.getElementById('cmpOpenSys').textContent = opening.toFixed(2);
-      document.getElementById('cmpOpenChk').textContent = checked ? 'Confirmado completo' : 'Sin confirmar';
-      document.getElementById('cmpSalesSys').textContent = shiftSalesC.toFixed(2);
-      document.getElementById('cmpExpectedSys').textContent = expected.toFixed(2);
-      document.getElementById('cmpCounted').textContent = counted.toFixed(2);
-
-      document.getElementById('btnCloseShift').disabled = !(open && checked);
-
-      document.getElementById('openInfo').textContent = activeShift
-        ? `Último turno #${activeShift.id} · ${activeShift.estado} · Apertura: ${opening.toFixed(2)} C$ · Por: ${activeShift.usuario_apertura || '-'}`
-        : 'Ingresa solo el monto inicial para abrir el turno.';
-    }
-
-    async function loadShift() {
-      let q = supabase.from('turnos_caja').select('*').eq('caja_id', CTX.caja_id).order('id', { ascending: false }).limit(1);
-      if (document.getElementById('scopeFilter').value === 'mine' && currentSession) {
-        q = q.eq('usuario_id', currentSession.id);
-      }
-      const { data, error } = await q;
-      if (error) {
-        activeShift = null;
-        updateShiftUI();
-        return setMsg('Aviso turnos_caja: ' + error.message, true);
-      }
-      activeShift = data?.[0] || null;
-      if (!isShiftOpen()) {
-        activeShift = null;
-        document.getElementById('invoicesBody').innerHTML = '<tr><td colspan="8" style="color:#aaa;">Abre un turno para operar.</td></tr>';
-      } else {
-        const fondo = activeShift?.fondo_inicial_cordobas ?? activeShift?.apertura_cordobas;
-        if (fondo != null) document.getElementById('openingCash').value = Number(fondo).toFixed(2);
-      }
-      document.getElementById('chkOpeningComplete').checked = false;
-      updateShiftUI();
-    }
-
-    async function openShift() {
-      const fondo = Number(document.getElementById('openingCash').value || 0);
-      if (fondo < 0) return setMsg('El monto de apertura no puede ser negativo.', true);
-
-      const { data, error } = await supabase.from('turnos_caja').insert({
-        sucursal_id: CTX.sucursal_id,
-        caja_id: CTX.caja_id,
-        usuario_id: currentSession.id,
-        estado: 'abierto',
-        fondo_inicial_cordobas: fondo,
-        apertura_cordobas: fondo,
-        usuario_apertura: currentSession.name
-      }).select().single();
-
-      if (error) return setMsg('Error al abrir turno: ' + error.message, true);
-      activeShift = data;
-      document.getElementById('chkOpeningComplete').checked = false;
-      updateShiftUI();
-      await loadInvoices();
-      setMsg(`Turno #${data.id} abierto con ${fondo.toFixed(2)} C$ para ${currentSession.name}.`);
-    }
-
-    async function closeShift() {
-      if (!isShiftOpen()) return setMsg('No hay un turno abierto.', true);
-      if (!document.getElementById('chkOpeningComplete').checked) {
-        setCloseStep(1);
-        return setMsg('Confirma en el Paso 1 que el monto de apertura está completo.', true);
-      }
-
-      const rate = getRate();
-      const cashNio = Number(document.getElementById('closeCashNio').value || 0);
-      const cashUsd = Number(document.getElementById('closeCashUsd').value || 0);
-      const digital = Number(document.getElementById('closeDigital').value || 0);
-      const opening = Number(activeShift.fondo_inicial_cordobas ?? activeShift.apertura_cordobas ?? 0);
-      const expected = opening + shiftSalesC;
-      const counted = cashNio + (cashUsd * rate) + digital;
-      const diff = Number((counted - expected).toFixed(2));
-      const note = document.getElementById('closeNote').value.trim() || 'Cierre normal de turno';
-      const historySnapshot = [...shiftInvoices];
-      const salesSnapshot = shiftSalesC;
-      const voidSnapshot = shiftVoidC;
-      const countSnapshot = shiftCount;
-
-      const { data, error } = await supabase.from('turnos_caja').update({
-        estado: 'cerrado',
-        efectivo_cierre_cordobas: cashNio,
-        efectivo_cierre_dolares: cashUsd,
-        digital_cierre_cordobas: digital,
-        total_esperado_cordobas: expected,
-        diferencia_cordobas: diff,
-        observacion_cierre: note,
-        usuario_cierre: currentSession.name,
-        cerrado_en: new Date().toISOString()
-      }).eq('id', activeShift.id).select().single();
-
-      if (error) return setMsg('Error al cerrar turno: ' + error.message, true);
-
-      const fecha = new Date().toLocaleString('es-NI');
-      const diffLabel = Math.abs(diff) < 0.01 ? '0.00 C$ (Cuadrado)' : (diff > 0 ? `Sobrante: +${diff.toFixed(2)} C$` : `Faltante: ${diff.toFixed(2)} C$`);
-      const historyLines = historySnapshot.map(f => {
-        const corr = f.numero_correlativo || f.correlativo || f.id;
-        const montoC = Number(f.total_cordobas ?? f.total ?? 0).toFixed(2);
-        return `${corr} | ${f.usuario_login || '-'} | ${f.metodo_pago || '-'} | ${montoC} C$ | ${f.estado}`;
-      }).join('\n') || 'Sin facturas en este turno.';
-
-      const zText =
-`REPORTE Z — FRUTAMIX#1
-Turno: #${data.id} | Cajero: ${currentSession.name}
-Fecha cierre: ${fecha}
-----------------------------------------
-Apertura (confirmada): ${opening.toFixed(2)} C$
-Ventas emitidas (${countSnapshot}): ${salesSnapshot.toFixed(2)} C$
-Anuladas:                ${voidSnapshot.toFixed(2)} C$
-Esperado sistema:        ${expected.toFixed(2)} C$
-----------------------------------------
-Efectivo C$:     ${cashNio.toFixed(2)} C$
-Efectivo USD:    ${cashUsd.toFixed(2)} $
-Digital C$:      ${digital.toFixed(2)} C$
-Contado total:   ${counted.toFixed(2)} C$
-Diferencia:      ${diffLabel}
-Observación:     ${note}
-----------------------------------------
-HISTORIAL DE VENTAS:
-${historyLines}`;
-
-      // Registro nuevo en cierres_z por cada cierre (si la tabla existe)
-      const { error: zErr } = await supabase.from('cierres_z').insert({
-        turno_id: data.id,
-        sucursal_id: CTX.sucursal_id,
-        caja_id: CTX.caja_id,
-        usuario_id: currentSession.id,
-        usuario_nombre: currentSession.name,
-        apertura_cordobas: opening,
-        ventas_emitidas_cordobas: salesSnapshot,
-        ventas_anuladas_cordobas: voidSnapshot,
-        facturas_emitidas: countSnapshot,
-        efectivo_cierre_cordobas: cashNio,
-        efectivo_cierre_dolares: cashUsd,
-        digital_cierre_cordobas: digital,
-        total_esperado_cordobas: expected,
-        total_contado_cordobas: counted,
-        diferencia_cordobas: diff,
-        observacion: note,
-        reporte_texto: zText
-      });
-
-      document.getElementById('zText').textContent = zText;
-      document.getElementById('zHistoryBody').innerHTML = historySnapshot.length
-        ? historySnapshot.map(f => `
-          <tr>
-            <td>${f.numero_correlativo || f.correlativo || f.id}</td>
-            <td>${f.usuario_login || '-'}</td>
-            <td>${f.metodo_pago || '-'}</td>
-            <td>${Number(f.total_cordobas ?? f.total ?? 0).toFixed(2)}</td>
-            <td>${f.estado}</td>
-          </tr>
-        `).join('')
-        : '<tr><td colspan="5">Sin facturas en este turno.</td></tr>';
-
-      document.getElementById('btnMailFallback').href =
-        `mailto:${encodeURIComponent(REPORT_Z_EMAIL)}?subject=${encodeURIComponent(`Reporte Z Frutamix#1 Turno #${data.id}`)}&body=${encodeURIComponent(zText + '\n\n(Adjunta el PDF guardado desde Imprimir/Guardar PDF)')}`;
-
-      const report = {
-        negocio: 'Frutamix#1',
-        turno_id: data.id,
-        usuario: currentSession.name,
-        fecha_cierre: fecha,
-        apertura_cordobas: opening,
-        ventas_emitidas_cordobas: salesSnapshot,
-        ventas_anuladas_cordobas: voidSnapshot,
-        facturas_emitidas: countSnapshot,
-        efectivo_cierre_cordobas: cashNio,
-        efectivo_cierre_dolares: cashUsd,
-        digital_cierre_cordobas: digital,
-        total_esperado_cordobas: expected,
-        total_contado_cordobas: counted,
-        diferencia_cordobas: diff,
-        observacion: note,
-        historial_ventas: historySnapshot
-      };
-
-      const mailEl = document.getElementById('zMailStatus');
-      if (REPORT_Z_ENDPOINT) {
-        mailEl.textContent = `Enviando Reporte Z a ${REPORT_Z_EMAIL}...`;
-        try {
-          const res = await fetch(REPORT_Z_ENDPOINT, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to: REPORT_Z_EMAIL, report, zText })
-          });
-          mailEl.textContent = res.ok ? `Enviado a ${REPORT_Z_EMAIL}.` : `Error ${res.status} al enviar. Usa Guardar PDF o Correo (respaldo).`;
-        } catch {
-          mailEl.textContent = `Sin conexión para correo automático. Guarda PDF y usa Correo (respaldo) para ${REPORT_Z_EMAIL}.`;
+    const CATALOGO_FRUTAMIX = {
+      categorias: [
+        {
+          id: "fruta-con-chile",
+          titulo: "Fruta con chile",
+          productos: [
+            { nombre: "Guayaba con chile", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]},
+            { nombre: "Mango con chile", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]},
+            { nombre: "Pera con chile", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]},
+            { nombre: "Mamón con chile", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]},
+            { nombre: "Piña con chile", variantes: [
+              { tamano: "Pequeño", precio: 60 },
+              { tamano: "Mediano", precio: 100 },
+              { tamano: "Grande", precio: 150 }
+            ]}
+          ]
+        },
+        {
+          id: "fruta-con-crema",
+          titulo: "Fruta con crema",
+          productos: []
         }
+      ]
+    };
+
+    const sb = (SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY !== "TU_SUPABASE_ANON_KEY")
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    if (sb) document.getElementById("configNotice").textContent = "Conectado a Supabase · Control ciego activo";
+
+    let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
+    let pedido = [];
+    let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+
+    function getTasa() {
+      const val = parseFloat(document.getElementById("tasaInput").value);
+      return Number.isFinite(val) && val > 0 ? val : 36.8;
+    }
+
+    function renderTabs() {
+      const cont = document.getElementById("categoryTabs");
+      cont.innerHTML = "";
+      CATALOGO_FRUTAMIX.categorias.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `tab ${cat.id === categoriaActiva ? "active" : ""}`;
+        btn.textContent = cat.titulo;
+        btn.onclick = () => { categoriaActiva = cat.id; renderTabs(); renderProducts(); };
+        cont.appendChild(btn);
+      });
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById("productsGrid");
+      const cat = CATALOGO_FRUTAMIX.categorias.find((c) => c.id === categoriaActiva);
+      grid.innerHTML = "";
+      if (!cat || !cat.productos.length) {
+        grid.innerHTML = `<div class="muted">Carpeta vacía por ahora.</div>`;
+        return;
+      }
+      cat.productos.forEach((prod) => {
+        const card = document.createElement("div");
+        card.className = "prod-card";
+        card.innerHTML = `<div class="prod-title">${prod.nombre}</div><div class="muted">${cat.titulo}</div>`;
+        const vars = document.createElement("div");
+        vars.className = "variants";
+        prod.variantes.forEach((v) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = `${v.tamano[0]} · ${v.precio}`;
+          b.onclick = () => addToOrder(cat.titulo, prod.nombre, v.tamano, v.precio, v.sku || null);
+          vars.appendChild(b);
+        });
+        card.appendChild(vars);
+        grid.appendChild(card);
+      });
+    }
+
+    function addToOrder(categoria, nombre, tamano, precio, sku = null) {
+      const key = `${categoria}|${nombre}|${tamano}`;
+      const existing = pedido.find((i) => i.key === key);
+      if (existing) existing.cantidad += 1;
+      else pedido.push({ key, sku, categoria, nombre, tamano, precio, cantidad: 1 });
+      renderOrder();
+    }
+
+    function renderOrder() {
+      const list = document.getElementById("orderList");
+      if (!pedido.length) {
+        list.innerHTML = `<div class="muted">Sin productos agregados.</div>`;
       } else {
-        mailEl.textContent = `Guarda PDF con Imprimir y envía a ${REPORT_Z_EMAIL} (o configura REPORT_Z_ENDPOINT para envío automático).`;
-      }
-
-      activeShift = null;
-      clearPanelAfterClose();
-      document.getElementById('zModal').classList.remove('hidden');
-      setMsg(zErr ? `Cierre #${data.id} guardado (aviso cierres_z: ${zErr.message}).` : `Cierre #${data.id} registrado y panel limpiado.`);
-    }
-
-    function getTotal() {
-      let sum = 0;
-      for (const { prod, qty } of cart.values()) sum += Number(prod.precio_cordobas) * qty;
-      return sum;
-    }
-
-    const isCardOrTransfer = (m) => m === 'Tarjeta' || m === 'Transferencia';
-
-    function renderPayLines() {
-      const el = document.getElementById('payLines');
-      el.innerHTML = payLines.map((line, idx) => `
-        <div class="pay-line">
-          <select data-idx="${idx}" data-field="method">
-            ${METHODS.map(m => `<option value="${m}" ${line.method === m ? 'selected' : ''}>${m}</option>`).join('')}
-          </select>
-          <select data-idx="${idx}" data-field="currency">
-            <option value="NIO" ${line.currency === 'NIO' ? 'selected' : ''}>C$</option>
-            <option value="USD" ${line.currency === 'USD' ? 'selected' : ''}>USD</option>
-          </select>
-          <input type="number" step="0.01" min="0" placeholder="Monto" data-idx="${idx}" data-field="amount" value="${line.amount}" />
-          ${payLines.length > 1 ? `<button type="button" class="del" data-rem="${idx}">✕</button>` : '<span></span>'}
-        </div>
-      `).join('');
-
-      el.querySelectorAll('select, input').forEach(ctrl => {
-        const handler = () => { payLines[Number(ctrl.dataset.idx)][ctrl.dataset.field] = ctrl.value; calcPayment(); };
-        ctrl.addEventListener('input', handler);
-        ctrl.addEventListener('change', handler);
-      });
-      el.querySelectorAll('[data-rem]').forEach(btn => {
-        btn.onclick = () => { payLines.splice(Number(btn.dataset.rem), 1); renderPayLines(); };
-      });
-      document.getElementById('btnAddPay').disabled = payLines.length >= 3;
-      calcPayment();
-    }
-
-    function calcPayment() {
-      const totalC = getTotal();
-      const rate = getRate();
-      const totalUsd = Number((totalC / rate).toFixed(2));
-      const hasAnyAmount = payLines.some(l => String(l.amount).trim() !== '' && Number(l.amount) > 0);
-      const allCardOrTransfer = payLines.every(l => isCardOrTransfer(l.method));
-      let paidC = 0;
-      const normalized = payLines.map(l => {
-        const raw = Number(l.amount || 0);
-        const inC = l.currency === 'USD' ? raw * rate : raw;
-        paidC += inC;
-        return { method: l.method, currency: l.currency, amount: raw, amount_cordobas: Number(inC.toFixed(2)) };
-      });
-      const effectivePaidC = (!hasAnyAmount && allCardOrTransfer && totalC > 0) ? totalC : paidC;
-      const diff = effectivePaidC - totalC;
-      const faltanteC = diff < -0.009 ? Math.abs(diff) : 0;
-      const vueltoC = diff > 0.009 ? diff : 0;
-
-      document.getElementById('cartTotal').textContent = totalC.toFixed(2);
-      document.getElementById('cartTotalUsd').textContent = totalUsd.toFixed(2);
-      document.getElementById('totalC').textContent = totalC.toFixed(2);
-      document.getElementById('totalUsd').textContent = totalUsd.toFixed(2);
-      document.getElementById('paidC').textContent = effectivePaidC.toFixed(2);
-
-      const balEl = document.getElementById('balanceLabel');
-      const noteEl = document.getElementById('cashlessNote');
-      if (totalC <= 0) { balEl.className = ''; balEl.innerHTML = 'Estado: <strong>0.00 C$</strong>'; noteEl.textContent = ''; }
-      else if (faltanteC > 0) { balEl.className = 'status-err'; balEl.textContent = `Faltante: ${faltanteC.toFixed(2)} C$`; noteEl.textContent = ''; }
-      else { balEl.className = 'status-ok'; balEl.textContent = `Vuelto: ${vueltoC.toFixed(2)} C$`; noteEl.textContent = (!hasAnyAmount && allCardOrTransfer) ? 'Monto exacto por Tarjeta/Transferencia' : ''; }
-      return { totalC, totalUsd, rate, effectivePaidC, faltanteC, vueltoC, hasAnyAmount, allCardOrTransfer, normalized };
-    }
-
-    function renderCatalog() {
-      const el = document.getElementById('catalog');
-      if (!products.length) { el.textContent = 'No hay productos activos.'; return; }
-      el.innerHTML = products.map(p => `
-        <div class="card">
-          <strong>${p.nombre}</strong>
-          <small>${p.sku} · ${Number(p.precio_cordobas).toFixed(2)} C$</small>
-          <button type="button" style="margin-top:8px;width:100%" data-add="${p.id}">+ Agregar</button>
-        </div>
-      `).join('');
-      el.querySelectorAll('[data-add]').forEach(btn => { btn.onclick = () => addToCart(Number(btn.dataset.add)); });
-    }
-
-    function addToCart(id) {
-      const prod = products.find(p => p.id === id);
-      if (!prod) return;
-      const item = cart.get(id) || { prod, qty: 0 };
-      item.qty += 1;
-      cart.set(id, item);
-      renderCart();
-    }
-
-    function renderCart() {
-      const el = document.getElementById('cartItems');
-      if (!cart.size) { el.textContent = 'Sin productos agregados.'; calcPayment(); return; }
-      el.innerHTML = [...cart.values()].map(({ prod, qty }) => `
-        <div class="cart-item">
-          <div><strong>${prod.nombre}</strong><br><small>${qty} × ${Number(prod.precio_cordobas).toFixed(2)} C$</small></div>
-          <div class="row" style="margin:0;">
-            <button type="button" class="sec" data-dec="${prod.id}">-</button>
-            <button type="button" class="sec" data-inc="${prod.id}">+</button>
+        list.innerHTML = pedido.map((item, idx) => `
+          <div class="order-item">
+            <div>
+              <strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/>
+              <span class="muted">${item.cantidad} × ${item.precio.toFixed(2)} C$</span>
+            </div>
+            <div>
+              <strong>${(item.cantidad * item.precio).toFixed(2)} C$</strong>
+              <button type="button" class="btn-secondary" onclick="removeItem(${idx})" style="padding:4px 8px;">✕</button>
+            </div>
           </div>
-        </div>
-      `).join('');
-      el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const id = Number(b.dataset.dec); const it = cart.get(id); if (it) { it.qty -= 1; if (it.qty <= 0) cart.delete(id); renderCart(); } });
-      el.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => addToCart(Number(b.dataset.inc)));
-      calcPayment();
-    }
-
-    async function loadProducts() {
-      const { data, error } = await supabase.from('productos').select('id, sku, nombre, precio_cordobas').eq('activo', true).order('id');
-      if (error) return setMsg('Error catálogo: ' + error.message, true);
-      products = data || [];
-      renderCatalog();
-    }
-
-    async function createInvoice(totalOverride = null) {
-      if (!isShiftOpen()) return setMsg('Abre el turno primero con el monto de apertura.', true);
-      const calc = calcPayment();
-      const total = totalOverride ?? calc.totalC;
-      if (totalOverride === null) {
-        if (total <= 0) return setMsg('Agrega al menos un producto.', true);
-        if (!calc.hasAnyAmount && !calc.allCardOrTransfer) return setMsg('Ingresa el monto recibido.', true);
-        if (calc.faltanteC > 0) return setMsg(`Faltan ${calc.faltanteC.toFixed(2)} C$.`, true);
+        `).join("");
       }
-      const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
-      const methodsUsed = [...new Set(calc.normalized.map(l => l.method))];
-      const payload = {
-        ...CTX,
-        turno_id: activeShift.id,
-        numero_correlativo: correlativo,
+      updateTotals();
+    }
+
+    window.removeItem = function(idx) {
+      pedido.splice(idx, 1);
+      renderOrder();
+    };
+
+    function renderPayments() {
+      const cont = document.getElementById("paymentsList");
+      cont.innerHTML = "";
+      pagos.forEach((p, idx) => {
+        const row = document.createElement("div");
+        row.className = "pay-row";
+        row.innerHTML = `
+          <select onchange="updatePay(${idx}, 'metodo', this.value)">
+            <option ${p.metodo === "Efectivo" ? "selected" : ""}>Efectivo</option>
+            <option ${p.metodo === "Transferencia" ? "selected" : ""}>Transferencia</option>
+            <option ${p.metodo === "Tarjeta" ? "selected" : ""}>Tarjeta</option>
+          </select>
+          <select onchange="updatePay(${idx}, 'moneda', this.value)">
+            <option value="C$" ${p.moneda === "C$" ? "selected" : ""}>C$</option>
+            <option value="$" ${p.moneda === "$" ? "selected" : ""}>$</option>
+          </select>
+          <input type="number" step="0.01" placeholder="Monto" value="${p.monto}" oninput="updatePay(${idx}, 'monto', this.value)" />
+          <button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button>
+        `;
+        cont.appendChild(row);
+      });
+      updateTotals();
+    }
+
+    window.updatePay = (i, field, val) => { pagos[i][field] = val; updateTotals(); };
+    window.removePay = (i) => {
+      if (pagos.length > 1) pagos.splice(i, 1);
+      else pagos[0].monto = "";
+      renderPayments();
+    };
+
+    document.getElementById("addPayBtn").onclick = () => {
+      if (pagos.length >= 3) return;
+      pagos.push({ metodo: "Efectivo", moneda: "C$", monto: "" });
+      renderPayments();
+    };
+
+    function updateTotals() {
+      const tasa = getTasa();
+      const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
+      const cubiertoC = pagos.reduce((acc, p) => {
+        const m = parseFloat(p.monto) || 0;
+        return acc + (p.moneda === "$" ? m * tasa : m);
+      }, 0);
+      const diff = cubiertoC - totalC;
+      document.getElementById("totalCordobas").textContent = `${totalC.toFixed(2)} C$`;
+      document.getElementById("totalDolares").textContent = `${(totalC / tasa).toFixed(2)} $`;
+      document.getElementById("cubiertoCordobas").textContent = `${cubiertoC.toFixed(2)} C$`;
+      document.getElementById("vueltoCordobas").textContent = diff >= 0
+        ? `Vuelto: ${diff.toFixed(2)} C$`
+        : `Falta: ${Math.abs(diff).toFixed(2)} C$`;
+    }
+
+    document.getElementById("clearOrderBtn").onclick = () => {
+      pedido = [];
+      pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      renderOrder();
+      renderPayments();
+    };
+
+    document.getElementById("checkoutBtn").onclick = async () => {
+      const status = document.getElementById("posStatus");
+      if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
+      if (!pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
+
+      const tasa = getTasa();
+      const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
+      const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
+      if (cubiertoC < totalC) { status.textContent = "El monto cubierto es menor al total."; return; }
+
+      const caja = document.getElementById("cajaSelect").value;
+      const cajero = document.getElementById("cajeroSelect").value;
+      const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
+      const metodosTexto = pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
+
+      const { error } = await sb.from("facturas").insert({
         correlativo,
-        metodo_pago: methodsUsed.length > 1 ? 'Mixto' : methodsUsed[0],
-        detalle_pagos: calc.normalized,
-        moneda: calc.normalized[0]?.currency || 'NIO',
-        tasa_cambio: calc.rate,
-        monto_recibido: totalOverride === null ? Number(calc.effectivePaidC.toFixed(2)) : total,
-        vuelto_cordobas: totalOverride === null ? Number(calc.vueltoC.toFixed(2)) : 0,
-        faltante_cordobas: 0,
-        total,
-        total_cordobas: total,
-        total_dolares: Number((total / calc.rate).toFixed(2)),
-        usuario_login: currentSession.name,
-        estado: 'emitida'
-      };
-      const { error } = await supabase.from('facturas').insert(payload).select();
-      if (error) return setMsg('Error al facturar: ' + error.message, true);
-      cart.clear();
-      payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
-      renderPayLines();
-      renderCart();
-      setMsg(`Creada ${correlativo} para ${currentSession.name}.`);
+        caja,
+        cajero,
+        pago: metodosTexto,
+        total: Number(totalC.toFixed(2)),
+        vuelto: Number((cubiertoC - totalC).toFixed(2)),
+        estado: "emitida",
+        detalle: pedido
+      });
+
+      if (error) {
+        status.textContent = `Error al facturar: ${error.message}`;
+        return;
+      }
+      status.textContent = `Factura ${correlativo} registrada.`;
+      pedido = [];
+      pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      renderOrder();
+      renderPayments();
       await loadInvoices();
+    };
+
+    document.getElementById("enviarCierreBtn").onclick = async () => {
+      const status = document.getElementById("cierreStatus");
+      if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
+
+      const efectivoCordobas = parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0;
+      const efectivoDolares = parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0;
+      const transferencias = parseFloat(document.getElementById("cierreTransferencias").value) || 0;
+      const tarjetas = parseFloat(document.getElementById("cierreTarjetas").value) || 0;
+      const nota = document.getElementById("cierreNota").value.trim() || null;
+
+      const { error } = await sb.from("cierres_caja").insert({
+        caja: document.getElementById("cajaSelect").value,
+        cajero: document.getElementById("cajeroSelect").value,
+        tasa_cambio: getTasa(),
+        efectivo_cordobas: efectivoCordobas,
+        efectivo_dolares: efectivoDolares,
+        transferencias_cordobas: transferencias,
+        tarjetas_cordobas: tarjetas,
+        observacion: nota,
+        modo: "ciego"
+      });
+
+      if (error) {
+        status.textContent = `Error al enviar cierre: ${error.message}`;
+        return;
+      }
+
+      ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
+        .forEach((id) => { document.getElementById(id).value = ""; });
+      status.textContent = "Cierre registrado correctamente.";
+    };
+
+    async function cargarCatalogoDesdeSupabase() {
+      if (!sb) return;
+      const { data, error } = await sb
+        .from("productos")
+        .select("id, sku, nombre, unidad_medida, precio_base")
+        .order("id", { ascending: true });
+
+      if (error || !data?.length) return;
+
+      const chileMap = new Map();
+      const cremaMap = new Map();
+
+      for (const row of data) {
+        const sku = (row.sku || "").toUpperCase();
+        const targetMap = sku.startsWith("FCR-") ? cremaMap : chileMap;
+        const tamano = sku.endsWith("-P") ? "Pequeño" : sku.endsWith("-M") ? "Mediano" : sku.endsWith("-G") ? "Grande" : "Único";
+        const baseNombre = (row.nombre || "").replace(/\s*-\s*(Pequeño|Mediano|Grande)$/i, "").trim();
+
+        if (!targetMap.has(baseNombre)) targetMap.set(baseNombre, { nombre: baseNombre, variantes: [] });
+        targetMap.get(baseNombre).variantes.push({ id: row.id, sku: row.sku, tamano, precio: Number(row.precio_base) || 0 });
+      }
+
+      CATALOGO_FRUTAMIX.categorias[0].productos = Array.from(chileMap.values());
+      CATALOGO_FRUTAMIX.categorias[1].productos = Array.from(cremaMap.values());
+      renderTabs();
+      renderProducts();
     }
 
     async function loadInvoices() {
-      if (!isShiftOpen()) {
-        shiftInvoices = [];
-        shiftSalesC = 0;
-        shiftVoidC = 0;
-        shiftCount = 0;
-        updateShiftUI();
+      const body = document.getElementById("invoicesBody");
+      if (!sb) { body.innerHTML = `<tr><td colspan="8" class="muted">Configura Supabase para ver facturas.</td></tr>`; return; }
+
+      const { data, error } = await sb
+        .from("facturas")
+        .select("id, correlativo, caja, cajero, pago, total, vuelto, estado")
+        .order("id", { ascending: false })
+        .limit(25);
+
+      if (error) { body.innerHTML = `<tr><td colspan="8" class="muted">${error.message}</td></tr>`; return; }
+      if (!data.length) { body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas.</td></tr>`; return; }
+
+      body.innerHTML = data.map((f) => `
+        <tr>
+          <td>${f.correlativo ?? f.id}</td>
+          <td>${f.caja ?? "-"}</td>
+          <td>${f.cajero ?? "-"}</td>
+          <td>${f.pago ?? "-"}</td>
+          <td>${Number(f.total || 0).toFixed(2)}</td>
+          <td>${Number(f.vuelto || 0).toFixed(2)}</td>
+          <td>${f.estado ?? "emitida"}</td>
+          <td>
+            ${f.estado === "anulada"
+              ? `<span class="muted">Anulada</span>`
+              : `<button type="button" class="btn-orange" onclick="anularFactura(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    window.anularFactura = async function(id, correlativo) {
+      if (!sb) return;
+      const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación en caja";
+      const { error } = await sb
+        .from("facturas")
+        .update({ estado: "anulada", anulada_por: "Oscar", motivo_anulacion: motivo })
+        .eq("id", id);
+
+      if (error) {
+        alert(`No se pudo anular: ${error.message}`);
         return;
       }
-      let q = supabase.from('facturas')
-        .select('id, numero_correlativo, correlativo, usuario_login, metodo_pago, detalle_pagos, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado, turno_id')
-        .eq('caja_id', CTX.caja_id)
-        .eq('turno_id', activeShift.id)
-        .order('id', { ascending: false });
-      if (document.getElementById('scopeFilter').value === 'mine' && currentSession) {
-        q = q.eq('usuario_login', currentSession.name);
-      }
-      const { data, error } = await q;
-      if (error) return setMsg('Error facturas: ' + error.message, true);
-      shiftInvoices = data || [];
-      const emittedRows = shiftInvoices.filter(f => f.estado === 'emitida');
-      shiftCount = emittedRows.length;
-      shiftSalesC = emittedRows.reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
-      shiftVoidC = shiftInvoices.filter(f => f.estado === 'anulada').reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
-      updateShiftUI();
-
-      const canAnnul = Boolean(currentSession?.canAnnul);
-      const body = document.getElementById('invoicesBody');
-      body.innerHTML = shiftInvoices.length ? shiftInvoices.map(f => {
-        const corr = f.numero_correlativo || f.correlativo || '-';
-        const montoC = Number(f.total_cordobas ?? f.total ?? 0);
-        const pagoTxt = Array.isArray(f.detalle_pagos) && f.detalle_pagos.length > 1
-          ? f.detalle_pagos.map(d => `${d.method} ${d.amount}`).join(' + ')
-          : (f.metodo_pago || '-');
-        const actionHtml = f.estado === 'emitida'
-          ? (canAnnul ? `<button type="button" class="warn" data-annul="${f.id}">Anular</button>` : 'Sin permiso')
-          : '-';
-        return `<tr><td>${f.id}</td><td>${corr}</td><td>${f.usuario_login || '-'}</td><td>${pagoTxt}</td><td>${montoC.toFixed(2)}</td><td>${Number(f.vuelto_cordobas ?? 0).toFixed(2)}</td><td>${f.estado}</td><td>${actionHtml}</td></tr>`;
-      }).join('') : '<tr><td colspan="8" style="color:#aaa;">Sin facturas en este turno.</td></tr>';
-      body.querySelectorAll('[data-annul]').forEach(btn => { btn.onclick = () => annulInvoice(Number(btn.dataset.annul)); });
-    }
-
-    async function annulInvoice(facturaId) {
-      const codigo = prompt('Código vendedor:', '01'); if (!codigo) return;
-      const pin = prompt('PIN / contraseña de confirmación:'); if (!pin) return;
-      const motivo = prompt('Motivo de anulación:', 'Error de digitación') || 'Anulación POS';
-      const { error } = await supabase.rpc('anular_factura', {
-        p_factura_id: Number(facturaId),
-        p_codigo_vendedor: String(codigo).trim(),
-        p_pin: String(pin).trim(),
-        p_motivo: String(motivo).trim()
-      });
-      if (error) return setMsg('Error al anular: ' + error.message, true);
-      setMsg(`Factura #${facturaId} anulada.`);
       await loadInvoices();
-    }
-
-    async function enterPos(session) {
-      currentSession = session;
-      CTX.cajero_id = session.id;
-      document.getElementById('sessionUser').textContent = `${session.name} (${session.role})`;
-      document.getElementById('loginView').classList.add('hidden');
-      document.getElementById('posView').classList.remove('hidden');
-      renderPayLines();
-      await loadProducts();
-      await loadShift();
-      await loadInvoices();
-      renderCart();
-    }
-
-    document.getElementById('btnLogin').onclick = async () => {
-      const user = normalizeText(document.getElementById('loginUser').value);
-      const pass = String(document.getElementById('loginPass').value || '').trim();
-      const match = LOCAL_USERS.find(u => u.key === user && u.pin === pass);
-      if (!match) return (document.getElementById('loginMsg').textContent = 'Usuario o contraseña incorrectos.');
-      await enterPos(match);
-    };
-    document.getElementById('loginPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('btnLogin').click(); });
-    document.getElementById('btnLogout').onclick = () => {
-      currentSession = null;
-      document.getElementById('loginPass').value = '';
-      document.getElementById('posView').classList.add('hidden');
-      document.getElementById('loginView').classList.remove('hidden');
     };
 
-    document.getElementById('scopeFilter').onchange = async () => { await loadShift(); await loadInvoices(); };
-    document.getElementById('btnOpenShift').onclick = openShift;
-    document.getElementById('btnOpenClosePanel').onclick = () => {
-      if (!isShiftOpen()) return setMsg('No hay un turno abierto para cerrar.', true);
-      document.getElementById('closeWizard').classList.remove('hidden');
-      setCloseStep(1);
-      updateShiftUI();
-    };
-    document.getElementById('btnHideCloseWizard').onclick = () => document.getElementById('closeWizard').classList.add('hidden');
-    document.getElementById('cTab1').onclick = () => setCloseStep(1);
-    document.getElementById('cTab2').onclick = () => setCloseStep(2);
-    document.getElementById('cTab3').onclick = () => setCloseStep(3);
-    document.getElementById('btnToCStep2').onclick = () => setCloseStep(2);
-    document.getElementById('btnBackCStep1').onclick = () => setCloseStep(1);
-    document.getElementById('btnToCStep3').onclick = () => { updateShiftUI(); setCloseStep(3); };
-    document.getElementById('btnBackCStep2').onclick = () => setCloseStep(2);
-    document.getElementById('chkOpeningComplete').onchange = updateShiftUI;
-    document.getElementById('btnCloseShift').onclick = closeShift;
-    document.getElementById('btnPrintZ').onclick = () => window.print();
-    document.getElementById('btnCloseZ').onclick = () => document.getElementById('zModal').classList.add('hidden');
-
-    ['openingCash', 'closeCashNio', 'closeCashUsd', 'closeDigital', 'fxRate'].forEach(id => {
-      const el = document.getElementById(id);
-      const fn = () => { updateShiftUI(); if (id === 'fxRate') { calcPayment(); loadInvoices(); } };
-      el.addEventListener('input', fn); el.addEventListener('change', fn);
-    });
-    document.getElementById('btnAddPay').onclick = () => { if (payLines.length < 3) { payLines.push({ method: 'Transferencia', currency: 'NIO', amount: '' }); renderPayLines(); } };
-    document.getElementById('btnReload').onclick = loadInvoices;
-    document.getElementById('btnClear').onclick = () => { cart.clear(); payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }]; renderPayLines(); renderCart(); };
-    document.getElementById('btnTest').onclick = () => createInvoice(100);
-    document.getElementById('btnCharge').onclick = () => createInvoice();
+    document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
+    renderTabs();
+    renderProducts();
+    renderOrder();
+    renderPayments();
+    loadInvoices();
+    cargarCatalogoDesdeSupabase();
   </script>
 </body>
 </html>
