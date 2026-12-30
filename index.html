@@ -35,10 +35,10 @@
   <div id="loginView" class="login-box">
     <h2>Iniciar sesión — Frutamix#1</h2>
     <label for="loginUser">Usuario</label>
-    <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Oscar Hernández" />
+    <input id="loginUser" type="text" autocomplete="username" placeholder="Oscar Hernández" />
     <label for="loginPass">Contraseña</label>
     <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••" />
-    <button id="btnLogin" style="width:100%">Entrar al POS</button>
+    <button id="btnLogin" type="button" style="width:100%">Entrar al POS</button>
     <div id="loginMsg" style="margin-top:10px; color:#f87171; min-height:20px;"></div>
   </div>
 
@@ -47,13 +47,13 @@
       <h1>Frutamix#1 — Caja # 1 (Turno 2)</h1>
       <div class="row" style="margin:0;">
         <span id="sessionUser" style="color:#aaa;"></span>
-        <button id="btnLogout" class="sec">Cerrar sesión</button>
+        <button id="btnLogout" type="button" class="sec">Cerrar sesión</button>
       </div>
     </div>
 
     <div class="row">
-      <button id="btnReload" class="sec">Actualizar facturas</button>
-      <button id="btnTest">Nueva factura prueba (100)</button>
+      <button id="btnReload" type="button" class="sec">Actualizar facturas</button>
+      <button id="btnTest" type="button">Nueva factura prueba (100)</button>
       <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
     </div>
     <div id="msg"></div>
@@ -87,8 +87,8 @@
       <div class="row" style="margin-top:12px; justify-content:space-between;">
         <strong>Total: <span id="cartTotal">0.00</span> C$ / <span id="cartTotalUsd">0.00</span> $</strong>
         <div class="row" style="margin:0;">
-          <button id="btnClear" class="sec">Limpiar</button>
-          <button id="btnCharge">Cobrar y facturar</button>
+          <button id="btnClear" type="button" class="sec">Limpiar</button>
+          <button id="btnCharge" type="button">Cobrar y facturar</button>
         </div>
       </div>
     </div>
@@ -125,7 +125,7 @@
     const LOCAL_USERS = [
       {
         name: 'Oscar Hernández',
-        key: normalizeText('Oscar Hernández'),
+        key: 'oscar hernandez',
         pin: '2122',
         role: 'vendedor',
         canAnnul: true
@@ -187,7 +187,6 @@
         btn.onclick = () => {
           payLines.splice(Number(btn.dataset.rem), 1);
           renderPayLines();
-          calcPayment();
         };
       });
 
@@ -249,7 +248,7 @@
         <div class="card">
           <strong>${p.nombre}</strong>
           <small>${p.sku} · ${Number(p.precio_cordobas).toFixed(2)} C$</small>
-          <button style="margin-top:8px;width:100%" data-add="${p.id}">+ Agregar</button>
+          <button type="button" style="margin-top:8px;width:100%" data-add="${p.id}">+ Agregar</button>
         </div>
       `).join('');
       el.querySelectorAll('[data-add]').forEach(btn => {
@@ -288,8 +287,8 @@
             <small>${qty} × ${Number(prod.precio_cordobas).toFixed(2)} C$</small>
           </div>
           <div class="row" style="margin:0;">
-            <button class="sec" data-dec="${prod.id}">-</button>
-            <button class="sec" data-inc="${prod.id}">+</button>
+            <button type="button" class="sec" data-dec="${prod.id}">-</button>
+            <button type="button" class="sec" data-inc="${prod.id}">+</button>
           </div>
         </div>
       `).join('');
@@ -342,7 +341,7 @@
         total,
         total_cordobas: total,
         total_dolares: totalDolares,
-        usuario_login: currentSession?.name || 'desconocido',
+        usuario_login: currentSession?.name || 'Oscar Hernández',
         estado: 'emitida'
       };
 
@@ -381,7 +380,7 @@
           ? f.detalle_pagos.map(d => `${d.method} ${d.amount}`).join(' + ')
           : (f.metodo_pago || '-');
         const actionHtml = f.estado === 'emitida'
-          ? (canAnnul ? `<button class="warn" data-annul="${f.id}">Anular</button>` : 'Sin permiso')
+          ? (canAnnul ? `<button type="button" class="warn" data-annul="${f.id}">Anular</button>` : 'Sin permiso')
           : '-';
         return `
           <tr>
@@ -437,8 +436,8 @@
     }
 
     document.getElementById('btnLogin').onclick = async () => {
-      const user = document.getElementById('loginUser').value.trim();
-      const pass = document.getElementById('loginPass').value.trim();
+      const user = normalizeText(document.getElementById('loginUser').value);
+      const pass = String(document.getElementById('loginPass').value || '').trim();
       const loginMsg = document.getElementById('loginMsg');
       loginMsg.textContent = '';
 
@@ -447,25 +446,20 @@
         return;
       }
 
-      const localMatch = LOCAL_USERS.find(u => u.key === normalizeText(user) && u.pin === pass);
+      const localMatch = LOCAL_USERS.find(u => u.key === user && u.pin === pass);
       if (localMatch) {
         await enterPos(localMatch);
         return;
       }
 
-      if (user.includes('@')) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: user, password: pass });
-        if (!error && data?.user) {
-          await enterPos({ name: data.user.email, role: 'vendedor', canAnnul: true });
-          return;
-        }
-      }
-
       loginMsg.textContent = 'Usuario o contraseña incorrectos.';
     };
 
-    document.getElementById('btnLogout').onclick = async () => {
-      await supabase.auth.signOut().catch(() => {});
+    document.getElementById('loginPass').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btnLogin').click();
+    });
+
+    document.getElementById('btnLogout').onclick = () => {
       currentSession = null;
       document.getElementById('loginPass').value = '';
       document.getElementById('posView').classList.add('hidden');
