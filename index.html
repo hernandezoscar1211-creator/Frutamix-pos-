@@ -14,6 +14,7 @@
       --muted: #9aa3b2;
       --green: #1f8a4c;
       --green-hover: #25a159;
+      --red: #b83232;
       --orange: #b85d19;
       --btn: #2d3444;
       --accent: #3b82f6;
@@ -27,30 +28,31 @@
       padding: 16px;
     }
     .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
-    .login-box {
-      max-width: 400px;
+    .login-box, .opening-box {
+      max-width: 420px;
       margin: 48px auto;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 20px;
+      padding: 22px;
       display: grid;
       gap: 12px;
     }
-    .login-box label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+    label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
     .topbar {
       display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
     }
     .topbar h1 { margin: 0; font-size: 1.2rem; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input, button, a.btn {
+    select, input, button {
       border-radius: 8px; border: 1px solid var(--border); padding: 9px 12px;
-      font-size: 0.95rem; color: var(--text); background: var(--card); text-decoration: none;
+      font-size: 0.95rem; color: var(--text); background: var(--card);
     }
-    button, a.btn { cursor: pointer; font-weight: 600; }
+    button { cursor: pointer; font-weight: 600; }
     .btn-green { background: var(--green); border-color: transparent; }
     .btn-green:hover { background: var(--green-hover); }
+    .btn-red { background: var(--red); border-color: transparent; }
     .btn-orange { background: var(--orange); border-color: transparent; }
     .btn-secondary { background: var(--btn); }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -74,39 +76,67 @@
     }
     .pay-row { display: grid; grid-template-columns: 1fr 78px 1fr auto; gap: 6px; margin-bottom: 8px; }
     .summary { margin-top: 12px; display: grid; gap: 6px; font-size: 0.95rem; }
+    .diff-faltante { color: #ff6b6b; font-weight: 700; }
+    .diff-ok { color: #4ade80; font-weight: 700; }
     .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
     .blind-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px;
     }
-    .blind-grid label { display: grid; gap: 4px; font-size: 0.88rem; color: var(--muted); }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
     .muted { color: var(--muted); }
     .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
+    .badge-open { color: #4ade80; font-weight: 700; }
+    .badge-closed { color: #ff6b6b; font-weight: 700; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-card {
+      width: 100%; max-width: 820px; max-height: 88vh; overflow: auto;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <section id="loginView" class="login-box">
     <h2 style="margin:0;">Frutamix#1 — Iniciar sesión</h2>
-    <div class="muted">Ingresa tu usuario y contraseña para abrir el turno.</div>
     <label>Usuario
-      <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Maria o Oscar" />
+      <input id="loginUser" type="text" autocomplete="username" />
     </label>
     <label>Contraseña
-      <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
+      <input id="loginPass" type="password" autocomplete="current-password" />
     </label>
     <button type="button" class="btn-green" id="loginBtn">Entrar</button>
     <div class="status-msg" id="loginStatus"></div>
+  </section>
+
+  <section id="openingView" class="opening-box hidden">
+    <h2 style="margin:0;">Confirmar apertura de caja</h2>
+    <div class="muted" id="openingUserInfo"></div>
+    <label>Caja
+      <select id="openingCajaSelect">
+        <option value="Caja #1">Caja #1</option>
+        <option value="Caja #2">Caja #2</option>
+      </select>
+    </label>
+    <label>Fondo inicial (C$)
+      <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
+    </label>
+    <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura</button>
+    <button type="button" class="btn-secondary" id="openingLogoutBtn">Salir</button>
+    <div class="status-msg" id="openingStatus"></div>
   </section>
 
   <div class="wrap hidden" id="appView">
     <header class="topbar">
       <div>
         <h1>Frutamix#1 — Punto de venta</h1>
-        <div class="muted" id="sessionInfo">Sesión activa</div>
+        <div class="muted" id="sessionInfo"></div>
       </div>
       <div class="controls">
+        <span id="registerStateBadge" class="badge-closed">Cerrada</span>
         <label>Caja:
           <select id="cajaSelect">
             <option value="Caja #1">Caja #1</option>
@@ -116,23 +146,21 @@
         <label>Tasa C$/$:
           <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
         </label>
-        <a class="btn btn-secondary hidden" id="anulacionLink" href="anulacion.html">Panel anulación</a>
-        <button type="button" class="btn-orange" id="toggleCierreBtn">Cerrar caja</button>
+        <button type="button" class="btn-green" id="openRegisterBtn">Open</button>
+        <button type="button" class="btn-red" id="closeRegisterBtn">Close</button>
+        <button type="button" class="btn-secondary" id="openVoidPanelBtn">Anulaciones</button>
         <button type="button" class="btn-secondary" id="logoutBtn">Salir</button>
       </div>
     </header>
 
     <div class="grid-pos">
       <section class="panel">
-        <div class="tabs">
-          <div id="categoryTabs" class="tabs"></div>
-          <button type="button" class="btn-secondary admin-only hidden" id="addCremaBtn">+ Producto crema</button>
-        </div>
+        <div class="tabs" id="categoryTabs"></div>
         <div class="products" id="productsGrid"></div>
       </section>
 
       <aside class="panel">
-        <h2 style="margin: 0 0 10px;">Pedido del cliente</h2>
+        <h2 style="margin: 0 0 10px;">Facturación</h2>
         <div id="orderList" class="muted">Sin productos agregados.</div>
 
         <div style="margin-top: 14px;">
@@ -146,7 +174,7 @@
         <div class="summary">
           <div>Total factura: <strong id="totalCordobas">0.00 C$</strong> / <span id="totalDolares">0.00 $</span></div>
           <div>Cubierto: <strong id="cubiertoCordobas">0.00 C$</strong></div>
-          <div>Restante / Vuelto: <strong id="vueltoCordobas">0.00 C$</strong></div>
+          <div>Estado de pago: <span id="vueltoCordobas" class="diff-faltante">Faltante: 0.00 C$</span></div>
         </div>
 
         <div class="actions">
@@ -162,22 +190,22 @@
         <h2 style="margin: 0;">Cierre de caja a ciegas</h2>
         <button type="button" class="btn-secondary" id="ocultarCierreBtn">Ocultar</button>
       </div>
-      <div class="muted">Declara el conteo físico del turno. Por control interno, el sistema no muestra totales esperados ni diferencias aquí.</div>
+      <div class="muted">Declara el conteo físico del turno. El sistema no muestra totales esperados ni diferencias.</div>
       <div class="blind-grid">
         <label>Efectivo contado (C$)
-          <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" placeholder="0.00" />
+          <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" />
         </label>
         <label>Efectivo contado ($)
-          <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" placeholder="0.00" />
+          <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" />
         </label>
         <label>Transferencias declaradas (C$)
-          <input id="cierreTransferencias" type="number" step="0.01" min="0" placeholder="0.00" />
+          <input id="cierreTransferencias" type="number" step="0.01" min="0" />
         </label>
         <label>Tarjetas declaradas (C$)
-          <input id="cierreTarjetas" type="number" step="0.01" min="0" placeholder="0.00" />
+          <input id="cierreTarjetas" type="number" step="0.01" min="0" />
         </label>
         <label>Observación del turno
-          <input id="cierreNota" type="text" placeholder="Ej. Billetes rotos o cambio" />
+          <input id="cierreNota" type="text" />
         </label>
       </div>
       <div class="actions">
@@ -201,14 +229,57 @@
             <th>Total C$</th>
             <th>Vuelto</th>
             <th>Estado</th>
-            <th class="admin-only hidden">Acción</th>
           </tr>
         </thead>
         <tbody id="invoicesBody">
-          <tr><td colspan="8" class="muted">Cargando facturas...</td></tr>
+          <tr><td colspan="7" class="muted">Cargando facturas...</td></tr>
         </tbody>
       </table>
     </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="voidModal">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2 style="margin:0;">Panel independiente de anulaciones</h2>
+        <button type="button" class="btn-secondary" id="closeVoidModalBtn">Cerrar</button>
+      </div>
+
+      <div id="voidAuthBox" style="margin-top:12px; display:grid; gap:10px; max-width:380px;">
+        <div class="muted">Autorización requerida (Oscar o Maria).</div>
+        <label>Usuario
+          <input id="voidUser" type="text" autocomplete="username" />
+        </label>
+        <label>Contraseña
+          <input id="voidPass" type="password" autocomplete="current-password" />
+        </label>
+        <button type="button" class="btn-orange" id="voidAuthBtn">Autorizar panel</button>
+        <div class="status-msg" id="voidAuthStatus"></div>
+      </div>
+
+      <div id="voidContentBox" class="hidden" style="margin-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div class="muted" id="voidAuthorizedInfo"></div>
+          <button type="button" class="btn-secondary" id="refreshVoidInvoicesBtn">Actualizar lista</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Correlativo</th>
+              <th>Caja</th>
+              <th>Cajero</th>
+              <th>Total C$</th>
+              <th>Estado</th>
+              <th>Anular</th>
+            </tr>
+          </thead>
+          <tbody id="voidInvoicesBody">
+            <tr><td colspan="6" class="muted">Sin datos.</td></tr>
+          </tbody>
+        </table>
+        <div class="status-msg" id="voidActionStatus"></div>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -216,10 +287,9 @@
     const SUPABASE_URL = "TU_SUPABASE_URL";
     const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
 
-    // Reemplaza por validación en servidor/Supabase Auth antes de producción
-    const USUARIOS_DEMO = {
-      maria: { nombre: "María", pass: "1211", rol: "cajero" },
-      oscar: { nombre: "Oscar", pass: "2212", rol: "admin" }
+    const USUARIOS = {
+      oscar: { nombre: "Oscar", pass: "2212", rol: "admin" },
+      maria: { nombre: "Maria", pass: "1211", rol: "cajero" }
     };
 
     const CATALOGO_FRUTAMIX = {
@@ -294,6 +364,8 @@
       : null;
 
     let sesion = null;
+    let cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
+    let anulacionAutorizada = null;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let pedido = [];
     let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
@@ -306,20 +378,56 @@
         .replace(/[\u0300-\u036f]/g, "");
     }
 
-    function aplicarPermisos() {
-      const esAdmin = sesion?.rol === "admin";
-      document.getElementById("anulacionLink").classList.toggle("hidden", !esAdmin);
-      document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !esAdmin));
-      document.getElementById("sessionInfo").textContent =
-        `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
+    function validarCredenciales(userInput, passInput) {
+      const key = normalizarUsuario(userInput);
+      const pass = (passInput || "").trim();
+      const found = USUARIOS[key];
+      if (!found || found.pass !== pass) return null;
+      return { key, nombre: found.nombre, rol: found.rol };
     }
 
-    function activarSesion(data) {
-      sesion = { nombre: data.nombre, rol: data.rol };
-      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
+    function actualizarEstadoCajaUI() {
+      const badge = document.getElementById("registerStateBadge");
+      const openBtn = document.getElementById("openRegisterBtn");
+      const closeBtn = document.getElementById("closeRegisterBtn");
+      const checkoutBtn = document.getElementById("checkoutBtn");
+
+      if (cajaEstado.abierta) {
+        badge.textContent = `Abierta (${cajaEstado.caja} · ${Number(cajaEstado.fondoInicial).toFixed(2)} C$)`;
+        badge.className = "badge-open";
+        openBtn.disabled = true;
+        closeBtn.disabled = false;
+        checkoutBtn.disabled = false;
+      } else {
+        badge.textContent = "Cerrada";
+        badge.className = "badge-closed";
+        openBtn.disabled = false;
+        closeBtn.disabled = true;
+        checkoutBtn.disabled = true;
+      }
+
+      if (sesion) {
+        document.getElementById("sessionInfo").textContent =
+          `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Modo sin Supabase"}`;
+      }
+    }
+
+    function mostrarApertura() {
       document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("openingView").classList.remove("hidden");
+      document.getElementById("openingUserInfo").textContent = `Turno de ${sesion.nombre}`;
+      document.getElementById("openingCajaSelect").value = cajaEstado.caja || "Caja #1";
+      document.getElementById("openingAmountInput").value = "500";
+      document.getElementById("openingStatus").textContent = "";
+    }
+
+    function mostrarApp() {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
-      aplicarPermisos();
+      document.getElementById("cajaSelect").value = cajaEstado.caja || "Caja #1";
+      actualizarEstadoCajaUI();
       renderTabs();
       renderProducts();
       renderOrder();
@@ -328,72 +436,82 @@
       cargarCatalogoDesdeSupabase();
     }
 
-    async function entrarAlSistema() {
-      const userKey = normalizarUsuario(document.getElementById("loginUser").value);
-      const pass = document.getElementById("loginPass").value.trim();
+    async function entrarLogin() {
+      const user = document.getElementById("loginUser").value;
+      const pass = document.getElementById("loginPass").value;
       const status = document.getElementById("loginStatus");
-      const found = USUARIOS_DEMO[userKey];
-
-      if (!found || found.pass !== pass) {
-        status.textContent = "Usuario o contraseña incorrectos.";
+      const valid = validarCredenciales(user, pass);
+      if (!valid) {
+        status.textContent = "Credenciales inválidas.";
         return;
       }
-
       status.textContent = "";
-      activarSesion(found);
+      sesion = valid;
+      sessionStorage.setItem("frutamix_sesion", JSON.stringify(sesion));
+      const savedCaja = sessionStorage.getItem("frutamix_caja");
+      if (savedCaja) {
+        try { cajaEstado = JSON.parse(savedCaja); } catch (_) {}
+      }
+      if (cajaEstado.abierta) mostrarApp();
+      else mostrarApertura();
     }
 
-    document.getElementById("loginBtn").onclick = entrarAlSistema;
+    document.getElementById("loginBtn").onclick = entrarLogin;
     document.getElementById("loginPass").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") entrarAlSistema();
+      if (e.key === "Enter") entrarLogin();
     });
 
-    document.getElementById("logoutBtn").onclick = () => {
-      sesion = null;
-      sessionStorage.removeItem("frutamix_sesion");
-      document.getElementById("cierrePanel").classList.add("hidden");
-      document.getElementById("appView").classList.add("hidden");
-      document.getElementById("loginView").classList.remove("hidden");
+    document.getElementById("confirmOpeningBtn").onclick = async () => {
+      const status = document.getElementById("openingStatus");
+      const caja = document.getElementById("openingCajaSelect").value;
+      const fondo = parseFloat(document.getElementById("openingAmountInput").value);
+      if (!Number.isFinite(fondo) || fondo < 0) {
+        status.textContent = "Ingresa un monto inicial válido.";
+        return;
+      }
+      cajaEstado = { abierta: true, caja, fondoInicial: Number(fondo.toFixed(2)) };
+      sessionStorage.setItem("frutamix_caja", JSON.stringify(cajaEstado));
+      if (sb) {
+        await sb.from("cierres_caja").insert({
+          caja,
+          cajero: sesion.nombre,
+          efectivo_cordobas: cajaEstado.fondoInicial,
+          modo: "apertura",
+          observacion: "Apertura de caja"
+        });
+      }
+      mostrarApp();
     };
 
-    document.getElementById("toggleCierreBtn").onclick = () => {
-      document.getElementById("cierrePanel").classList.toggle("hidden");
+    document.getElementById("openRegisterBtn").onclick = () => {
+      if (!cajaEstado.abierta) mostrarApertura();
     };
+
+    document.getElementById("closeRegisterBtn").onclick = () => {
+      document.getElementById("cierrePanel").classList.remove("hidden");
+    };
+
     document.getElementById("ocultarCierreBtn").onclick = () => {
       document.getElementById("cierrePanel").classList.add("hidden");
     };
 
-    document.getElementById("addCremaBtn").onclick = async () => {
-      if (sesion?.rol !== "admin") return;
-      const nombre = (prompt("Nombre del producto con crema:") || "").trim();
-      if (!nombre) return;
-      const p = Number(prompt("Precio Pequeño (C$):", "120")) || 120;
-      const m = Number(prompt("Precio Mediano (C$):", "180")) || 180;
-      const g = Number(prompt("Precio Grande (C$):", "200")) || 200;
+    function cerrarSesionCompleta() {
+      sesion = null;
+      anulacionAutorizada = null;
+      cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
+      sessionStorage.removeItem("frutamix_sesion");
+      sessionStorage.removeItem("frutamix_caja");
+      document.getElementById("cierrePanel").classList.add("hidden");
+      document.getElementById("voidModal").classList.add("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("openingView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+      document.getElementById("loginUser").value = "";
+      document.getElementById("loginPass").value = "";
+    }
 
-      const cremaCat = CATALOGO_FRUTAMIX.categorias[1];
-      cremaCat.productos.push({
-        nombre,
-        variantes: [
-          { tamano: "Pequeño", precio: p },
-          { tamano: "Mediano", precio: m },
-          { tamano: "Grande", precio: g }
-        ]
-      });
-
-      if (sb) {
-        const slug = nombre.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 4) || "CRM";
-        await sb.from("productos").insert([
-          { sku: `FCR-${slug}-P`, nombre: `${nombre} - Pequeño`, unidad_medida: "vaso", precio_base: p },
-          { sku: `FCR-${slug}-M`, nombre: `${nombre} - Mediano`, unidad_medida: "vaso", precio_base: m },
-          { sku: `FCR-${slug}-G`, nombre: `${nombre} - Grande`, unidad_medida: "vaso", precio_base: g }
-        ]);
-      }
-
-      categoriaActiva = "fruta-con-crema";
-      renderTabs();
-      renderProducts();
-    };
+    document.getElementById("logoutBtn").onclick = cerrarSesionCompleta;
+    document.getElementById("openingLogoutBtn").onclick = cerrarSesionCompleta;
 
     function getTasa() {
       const val = parseFloat(document.getElementById("tasaInput").value);
@@ -418,7 +536,7 @@
       const cat = CATALOGO_FRUTAMIX.categorias.find((c) => c.id === categoriaActiva);
       grid.innerHTML = "";
       if (!cat || !cat.productos.length) {
-        grid.innerHTML = `<div class="muted">Carpeta vacía.</div>`;
+        grid.innerHTML = `<div class="muted">Sin productos.</div>`;
         return;
       }
       cat.productos.forEach((prod) => {
@@ -486,7 +604,7 @@
             <option value="C$" ${p.moneda === "C$" ? "selected" : ""}>C$</option>
             <option value="$" ${p.moneda === "$" ? "selected" : ""}>$</option>
           </select>
-          <input type="number" step="0.01" placeholder="Monto" value="${p.monto}" oninput="updatePay(${idx}, 'monto', this.value)" />
+          <input type="number" step="0.01" value="${p.monto}" oninput="updatePay(${idx}, 'monto', this.value)" />
           <button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button>
         `;
         cont.appendChild(row);
@@ -512,12 +630,19 @@
       const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
       const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       const diff = cubiertoC - totalC;
+      const el = document.getElementById("vueltoCordobas");
+
       document.getElementById("totalCordobas").textContent = `${totalC.toFixed(2)} C$`;
       document.getElementById("totalDolares").textContent = `${(totalC / tasa).toFixed(2)} $`;
       document.getElementById("cubiertoCordobas").textContent = `${cubiertoC.toFixed(2)} C$`;
-      document.getElementById("vueltoCordobas").textContent = diff >= 0
-        ? `Vuelto: ${diff.toFixed(2)} C$`
-        : `Falta: ${Math.abs(diff).toFixed(2)} C$`;
+
+      if (diff < -0.009) {
+        el.textContent = `Faltante: ${Math.abs(diff).toFixed(2)} C$`;
+        el.className = "diff-faltante";
+      } else {
+        el.textContent = `Vuelto: ${diff.toFixed(2)} C$`;
+        el.className = "diff-ok";
+      }
     }
 
     document.getElementById("clearOrderBtn").onclick = () => {
@@ -529,13 +654,14 @@
 
     document.getElementById("checkoutBtn").onclick = async () => {
       const status = document.getElementById("posStatus");
+      if (!cajaEstado.abierta) { status.textContent = "La caja está cerrada."; return; }
       if (!sb) { status.textContent = "Falta configurar Supabase."; return; }
       if (!pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
 
       const tasa = getTasa();
       const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
       const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
-      if (cubiertoC < totalC) { status.textContent = "El monto cubierto es menor al total."; return; }
+      if (cubiertoC < totalC) { status.textContent = "Monto insuficiente."; return; }
 
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
       const metodosTexto = pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
@@ -580,7 +706,10 @@
 
       ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
         .forEach((id) => { document.getElementById(id).value = ""; });
-      status.textContent = "Cierre registrado correctamente.";
+      cajaEstado.abierta = false;
+      sessionStorage.setItem("frutamix_caja", JSON.stringify(cajaEstado));
+      actualizarEstadoCajaUI();
+      status.textContent = "Cierre enviado. Caja cerrada.";
     };
 
     async function cargarCatalogoDesdeSupabase() {
@@ -613,8 +742,7 @@
 
     async function loadInvoices() {
       const body = document.getElementById("invoicesBody");
-      const esAdmin = sesion?.rol === "admin";
-      if (!sb) { body.innerHTML = `<tr><td colspan="8" class="muted">Configura Supabase para ver facturas.</td></tr>`; return; }
+      if (!sb) { body.innerHTML = `<tr><td colspan="7" class="muted">Configura Supabase para ver facturas.</td></tr>`; return; }
 
       const { data, error } = await sb
         .from("facturas")
@@ -622,8 +750,8 @@
         .order("id", { ascending: false })
         .limit(25);
 
-      if (error) { body.innerHTML = `<tr><td colspan="8" class="muted">${error.message}</td></tr>`; return; }
-      if (!data.length) { body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas.</td></tr>`; return; }
+      if (error) { body.innerHTML = `<tr><td colspan="7" class="muted">${error.message}</td></tr>`; return; }
+      if (!data.length) { body.innerHTML = `<tr><td colspan="7" class="muted">Sin facturas.</td></tr>`; return; }
 
       body.innerHTML = data.map((f) => `
         <tr>
@@ -634,36 +762,111 @@
           <td>${Number(f.total || 0).toFixed(2)}</td>
           <td>${Number(f.vuelto || 0).toFixed(2)}</td>
           <td>${f.estado ?? "emitida"}</td>
-          <td class="admin-only ${esAdmin ? "" : "hidden"}">
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
+
+    document.getElementById("openVoidPanelBtn").onclick = () => {
+      document.getElementById("voidModal").classList.remove("hidden");
+      document.getElementById("voidAuthStatus").textContent = "";
+      document.getElementById("voidActionStatus").textContent = "";
+      if (anulacionAutorizada) {
+        document.getElementById("voidAuthBox").classList.add("hidden");
+        document.getElementById("voidContentBox").classList.remove("hidden");
+        document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${anulacionAutorizada.nombre}`;
+        loadVoidInvoices();
+      } else {
+        document.getElementById("voidAuthBox").classList.remove("hidden");
+        document.getElementById("voidContentBox").classList.add("hidden");
+      }
+    };
+
+    document.getElementById("closeVoidModalBtn").onclick = () => {
+      document.getElementById("voidModal").classList.add("hidden");
+    };
+
+    document.getElementById("voidAuthBtn").onclick = () => {
+      const valid = validarCredenciales(
+        document.getElementById("voidUser").value,
+        document.getElementById("voidPass").value
+      );
+      if (!valid) {
+        document.getElementById("voidAuthStatus").textContent = "Acceso denegado.";
+        return;
+      }
+      anulacionAutorizada = valid;
+      document.getElementById("voidUser").value = "";
+      document.getElementById("voidPass").value = "";
+      document.getElementById("voidAuthBox").classList.add("hidden");
+      document.getElementById("voidContentBox").classList.remove("hidden");
+      document.getElementById("voidAuthorizedInfo").textContent = `Autorizado por: ${valid.nombre}`;
+      loadVoidInvoices();
+    };
+
+    async function loadVoidInvoices() {
+      const body = document.getElementById("voidInvoicesBody");
+      if (!sb) { body.innerHTML = `<tr><td colspan="6" class="muted">Configura Supabase.</td></tr>`; return; }
+
+      const { data, error } = await sb
+        .from("facturas")
+        .select("id, correlativo, caja, cajero, total, estado")
+        .order("id", { ascending: false })
+        .limit(30);
+
+      if (error) { body.innerHTML = `<tr><td colspan="6" class="muted">${error.message}</td></tr>`; return; }
+      if (!data.length) { body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`; return; }
+
+      body.innerHTML = data.map((f) => `
+        <tr>
+          <td>${f.correlativo ?? f.id}</td>
+          <td>${f.caja ?? "-"}</td>
+          <td>${f.cajero ?? "-"}</td>
+          <td>${Number(f.total || 0).toFixed(2)}</td>
+          <td>${f.estado ?? "emitida"}</td>
+          <td>
             ${f.estado === "anulada"
               ? `<span class="muted">Anulada</span>`
-              : `<button type="button" class="btn-orange" onclick="anularFactura(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
+              : `<button type="button" class="btn-red" onclick="ejecutarAnulacion(${f.id}, '${f.correlativo ?? f.id}')">Anular</button>`}
           </td>
         </tr>
       `).join("");
     }
 
-    window.anularFactura = async (id, correlativo) => {
-      if (!sb || sesion?.rol !== "admin") return;
-      const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación en caja";
+    window.ejecutarAnulacion = async (id, correlativo) => {
+      if (!sb || !anulacionAutorizada) return;
+      const motivo = prompt(`Motivo de anulación para ${correlativo}:`) || "Anulación";
       const { error } = await sb
         .from("facturas")
-        .update({ estado: "anulada", anulada_por: sesion.nombre, motivo_anulacion: motivo })
+        .update({
+          estado: "anulada",
+          anulada_por: anulacionAutorizada.nombre,
+          motivo_anulacion: motivo
+        })
         .eq("id", id);
 
-      if (error) { alert(`No se pudo anular: ${error.message}`); return; }
+      if (error) {
+        document.getElementById("voidActionStatus").textContent = `Error: ${error.message}`;
+        return;
+      }
+      document.getElementById("voidActionStatus").textContent = `Factura ${correlativo} anulada.`;
+      await loadVoidInvoices();
       await loadInvoices();
     };
 
-    document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
+    document.getElementById("refreshVoidInvoicesBtn").onclick = loadVoidInvoices;
 
-    const saved = sessionStorage.getItem("frutamix_sesion");
-    if (saved) {
+    const savedSesion = sessionStorage.getItem("frutamix_sesion");
+    const savedCaja = sessionStorage.getItem("frutamix_caja");
+    if (savedSesion) {
       try {
-        const parsed = JSON.parse(saved);
-        if (parsed?.nombre && parsed?.rol) activarSesion(parsed);
+        sesion = JSON.parse(savedSesion);
+        if (savedCaja) cajaEstado = JSON.parse(savedCaja);
+        if (cajaEstado.abierta) mostrarApp();
+        else mostrarApertura();
       } catch (_) {
-        sessionStorage.removeItem("frutamix_sesion");
+        cerrarSesionCompleta();
       }
     }
   </script>
