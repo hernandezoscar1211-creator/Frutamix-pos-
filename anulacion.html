@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Panel de Anulación — Frutamix#1</title>
   <style>
-    html, body { font-family: system-ui, -apple-system, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; box-sizing: border-box; }
+    html, body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; box-sizing: border-box; }
     *, *::before, *::after { box-sizing: border-box; }
     .box, .panel { max-width: 960px; margin: 0 auto 16px; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 16px; }
     .login-box { max-width: 380px; margin: 48px auto; }
@@ -29,7 +29,7 @@
     <input id="loginUser" type="text" placeholder="Usuario" autocomplete="off" style="width:100%; margin-bottom:10px;" />
     <input id="loginPass" type="password" placeholder="Contraseña / PIN" autocomplete="off" style="width:100%; margin-bottom:10px;" />
     <button id="btnLogin" type="button" style="width:100%">Entrar a Anulación</button>
-    <div style="margin-top:10px; text-align:center;"><a class="btn sec" href="./index.html">Volver al POS</a></div>
+    <div style="margin-top:10px; text-align:center;"><a class="btn sec" href="index.html">Volver al POS</a></div>
     <div id="loginMsg" style="color:#f87171; margin-top:10px;"></div>
   </div>
 
@@ -39,7 +39,7 @@
         <h2 style="margin:0;">Anulación de facturas — Frutamix#1</h2>
         <div class="row" style="margin:0;">
           <span id="authUser" style="color:#aaa;"></span>
-          <a class="btn sec" href="./index.html">Volver al POS</a>
+          <a class="btn sec" href="index.html">Volver al POS</a>
           <button id="btnLogout" type="button" class="sec">Salir</button>
         </div>
       </div>
@@ -84,16 +84,13 @@
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
     const STORAGE_FACTURAS = 'frutamix_facturas_local_v1';
-    const STORAGE_CIERRE_CAJA = 'frutamix_cierre_caja_v1';
 
     let supabase = null;
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
         supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       }
-    } catch (_) {
-      supabase = null;
-    }
+    } catch (_) { supabase = null; }
 
     const norm = (v = '') => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const AUTH_USERS = [
@@ -116,16 +113,7 @@
       } catch (_) { return []; }
     };
 
-    const writeLocalInvoices = (rows) => {
-      try { localStorage.setItem(STORAGE_FACTURAS, JSON.stringify(rows)); } catch (_) {}
-    };
-
-    const readClosures = () => {
-      try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_CIERRE_CAJA) || '{}');
-        return raw && typeof raw === 'object' ? raw : {};
-      } catch (_) { return {}; }
-    };
+    const writeLocalInvoices = (rows) => localStorage.setItem(STORAGE_FACTURAS, JSON.stringify(rows));
 
     const extractCajaNum = (r) => {
       if (r.caja_id != null) return String(r.caja_id);
@@ -147,15 +135,8 @@
       }
 
       const localRows = readLocalInvoices().map((f, i) => ({ ...f, id: f.id ?? `LOC-${i + 1}`, _local: true }));
-      const closures = readClosures();
-
       const combined = [...localRows, ...remoteRows].filter((r) => {
         const cNum = extractCajaNum(r);
-        const cajaLabel = cNum ? `Caja #${cNum}` : (r.caja || 'Caja #1');
-        const cierreIso = closures[cajaLabel];
-        const fechaMs = new Date(r.fecha || r.created_at || 0).getTime();
-        if (cierreIso && fechaMs && fechaMs <= new Date(cierreIso).getTime()) return false;
-
         const cajero = norm(r.usuario_login || r.cajero || '');
         const corr = norm(r.numero_correlativo || r.correlativo || r.id || '');
         if (cajaFilter && cNum !== cajaFilter) return false;
@@ -219,7 +200,7 @@
 
     function doLogin() {
       const u = norm(document.getElementById('loginUser').value);
-      const p = String(document.getElementById('loginPass').value || '').trim();
+      const p = String(document.getElementById('loginPass').value || '').replace(/\s+/g, '');
       const match = AUTH_USERS.find((x) => x.key === u && x.pin === p);
       if (!match) { document.getElementById('loginMsg').textContent = 'Credenciales inválidas.'; return; }
       document.getElementById('loginMsg').textContent = '';
