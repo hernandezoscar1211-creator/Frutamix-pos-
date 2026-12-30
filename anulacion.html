@@ -18,6 +18,7 @@
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
     .hidden { display: none; }
+    .tag { font-size: 12px; color: #fbbf24; }
     #msg { min-height: 20px; color: #9ae6b4; margin-bottom: 10px; }
   </style>
 </head>
@@ -25,9 +26,8 @@
 
   <div id="loginView" class="box login-box">
     <h2>Panel de Anulación</h2>
-    <p style="color:#aaa; font-size:14px;">Solo usuarios autorizados (ej. Oscar).</p>
-    <input id="loginUser" type="text" placeholder="Usuario" autocomplete="username" style="width:100%; margin-bottom:10px;" />
-    <input id="loginPass" type="password" placeholder="Contraseña / PIN" autocomplete="current-password" style="width:100%; margin-bottom:10px;" />
+    <input id="loginUser" type="text" placeholder="Usuario" autocomplete="off" style="width:100%; margin-bottom:10px;" />
+    <input id="loginPass" type="password" placeholder="Contraseña / PIN" autocomplete="off" style="width:100%; margin-bottom:10px;" />
     <button id="btnLogin" type="button" style="width:100%">Entrar a Anulación</button>
     <div id="loginMsg" style="color:#f87171; margin-top:10px;"></div>
   </div>
@@ -45,18 +45,19 @@
       <div class="row">
         <label>Caja:
           <select id="cajaFilter">
+            <option value="">Todas</option>
             <option value="1">Caja #1</option>
-            <option value="2" selected>Caja #2</option>
+            <option value="2">Caja #2</option>
           </select>
         </label>
         <label>Cajero:
           <select id="cashierFilter">
-            <option value="María" selected>María</option>
+            <option value="" selected>Todos</option>
+            <option value="María">María</option>
             <option value="Oscar">Oscar</option>
-            <option value="">Todos</option>
           </select>
         </label>
-        <input id="searchCorr" type="text" placeholder="Buscar correlativo (ej. FM1-1234)" style="min-width:210px;" />
+        <input id="searchCorr" type="text" placeholder="Buscar correlativo (ej. FM1-6060)" style="min-width:210px;" />
         <button id="btnSearch" type="button">Buscar</button>
       </div>
 
@@ -81,77 +82,137 @@
 
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
+    const STORAGE_FACTURAS = 'frutamix_facturas_local_v1';
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const norm = (v = '') => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const AUTH_USERS = [
       { id: 2, name: 'Oscar', key: 'oscar', pin: '2212', canAnnul: true },
-      { id: 3, name: 'María', key: 'maria', pin: '1211', canAnnul: false }
+      { id: 3, name: 'María', key: 'maria', pin: '1211', canAnnul: true }
     ];
 
     let authSession = null;
+
     const setMsg = (t, err = false) => {
       const el = document.getElementById('msg');
       el.style.color = err ? '#feb2b2' : '#9ae6b4';
       el.textContent = t;
     };
 
+    const readLocalInvoices = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_FACTURAS) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch (_) {
+        return [];
+      }
+    };
+
+    const writeLocalInvoices = (rows) => {
+      localStorage.setItem(STORAGE_FACTURAS, JSON.stringify(rows));
+    };
+
+    const extractCajaNum = (r) => {
+      if (r.caja_id != null) return String(r.caja_id);
+      const m = String(r.caja || '').match(/\d+/);
+      return m ? m[0] : '';
+    };
+
     async function searchInvoices() {
-      const cajaId = Number(document.getElementById('cajaFilter').value);
-      const cashier = document.getElementById('cashierFilter').value;
-      const corr = document.getElementById('searchCorr').value.trim();
+      const cajaFilter = document.getElementById('cajaFilter').value;
+      const cashierFilter = norm(document.getElementById('cashierFilter').value);
+      const corrFilter = norm(document.getElementById('searchCorr').value);
 
-      let q = supabase.from('facturas')
-        .select('id, caja_id, numero_correlativo, correlativo, usuario_login, metodo_pago, total, total_cordobas, estado')
-        .eq('caja_id', cajaId)
-        .order('id', { ascending: false })
-        .limit(50);
+      let remoteRows = [];
+      try {
+        const { data, error } = await supabase
+          .from('facturas')
+          .select('*')
+          .order('id', { ascending: false })
+          .limit(50);
+        if (!error && Array.isArray(data)) remoteRows = data;
+      } catch (_) {}
 
-      if (cashier) q = q.eq('usuario_login', cashier);
-      if (corr) q = q.ilike('numero_correlativo', `%${corr}%`);
+      const localRows = readLocalInvoices().map((f, i) => ({
+        ...f,
+        id: f.id ?? `LOC-${i + 1}`,
+        _local: true
+      }));
 
-      const { data, error } = await q;
-      if (error) return setMsg('Error al buscar: ' + error.message, true);
+      const combined = [...localRows, ...remoteRows].filter((r) => {
+        const cNum = extractCajaNum(r);
+        const cajero = norm(r.usuario_login || r.cajero || '');
+        const corr = norm(r.numero_correlativo || r.correlativo || r.id || '');
+        if (cajaFilter && cNum !== cajaFilter) return false;
+        if (cashierFilter && !cajero.includes(cashierFilter)) return false;
+        if (corrFilter && !corr.includes(corrFilter)) return false;
+        return true;
+      });
 
-      const rows = data || [];
-      document.getElementById('rowsBody').innerHTML = rows.length ? rows.map(r => {
+      const body = document.getElementById('rowsBody');
+      if (!combined.length) {
+        body.innerHTML = '<tr><td colspan="8" style="color:#aaa;">No hay facturas con ese filtro.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = combined.map((r) => {
         const totalC = Number(r.total_cordobas ?? r.total ?? 0).toFixed(2);
-        const btn = r.estado === 'emitida'
-          ? `<button type="button" class="warn" data-id="${r.id}">Anular</button>`
-          : '-';
+        const corr = r.numero_correlativo || r.correlativo || '-';
+        const cajero = r.usuario_login || r.cajero || '-';
+        const pago = r.metodo_pago || r.pago || '-';
+        const cNum = extractCajaNum(r) || '-';
+        const estado = r.estado || 'emitida';
+        const btn = estado !== 'anulada'
+          ? `<button type="button" class="warn" data-id="${encodeURIComponent(String(r.id))}" data-local="${r._local ? '1' : '0'}">Anular</button>`
+          : 'Anulada';
+
         return `<tr>
-          <td>${r.id}</td>
-          <td>Caja #${r.caja_id}</td>
-          <td>${r.numero_correlativo || r.correlativo || '-'}</td>
-          <td>${r.usuario_login || '-'}</td>
-          <td>${r.metodo_pago || '-'}</td>
+          <td>${r.id} ${r._local ? '<span class="tag">(local)</span>' : ''}</td>
+          <td>Caja #${cNum}</td>
+          <td>${corr}</td>
+          <td>${cajero}</td>
+          <td>${pago}</td>
           <td>${totalC}</td>
-          <td>${r.estado}</td>
+          <td>${estado}</td>
           <td>${btn}</td>
         </tr>`;
-      }).join('') : '<tr><td colspan="8" style="color:#aaa;">No hay facturas con ese filtro.</td></tr>';
+      }).join('');
 
-      document.querySelectorAll('[data-id]').forEach(b => {
-        b.onclick = () => annulInvoice(Number(b.dataset.id));
+      body.querySelectorAll('[data-id]').forEach((b) => {
+        b.onclick = () => annulInvoice(decodeURIComponent(b.dataset.id), b.dataset.local === '1');
       });
     }
 
-    async function annulInvoice(facturaId) {
+    async function annulInvoice(facturaId, isLocal) {
       if (!authSession?.canAnnul) return setMsg('Usuario sin permiso para anular.', true);
       const motivo = prompt('Motivo de anulación:', 'Error de digitación del cajero');
       if (!motivo) return;
 
+      if (isLocal || String(facturaId).startsWith('LOC-')) {
+        const rows = readLocalInvoices().map((f) =>
+          String(f.id) === String(facturaId)
+            ? { ...f, estado: 'anulada', anulada_por: authSession.name, motivo_anulacion: motivo.trim() }
+            : f
+        );
+        writeLocalInvoices(rows);
+        setMsg(`Factura ${facturaId} anulada en respaldo local por ${authSession.name}.`);
+        await searchInvoices();
+        return;
+      }
+
+      const numId = Number(facturaId);
       const { error } = await supabase.rpc('anular_factura', {
-        p_factura_id: facturaId,
+        p_factura_id: numId,
         p_codigo_vendedor: String(authSession.id),
         p_pin: authSession.pin,
         p_motivo: `${motivo.trim()} (Autorizado por ${authSession.name})`
       });
 
       if (error) {
-        const { error: updErr } = await supabase.from('facturas')
+        const { error: updErr } = await supabase
+          .from('facturas')
           .update({ estado: 'anulada' })
-          .eq('id', facturaId);
+          .eq('id', numId);
         if (updErr) return setMsg('No se pudo anular: ' + error.message, true);
       }
 
@@ -162,10 +223,12 @@
     document.getElementById('btnLogin').onclick = async () => {
       const u = norm(document.getElementById('loginUser').value);
       const p = String(document.getElementById('loginPass').value || '').trim();
-      const match = AUTH_USERS.find(x => x.key === u && x.pin === p);
-      if (!match) return (document.getElementById('loginMsg').textContent = 'Credenciales inválidas.');
-      if (!match.canAnnul) return (document.getElementById('loginMsg').textContent = `${match.name} no está autorizada para anular facturas.`);
-
+      const match = AUTH_USERS.find((x) => x.key === u && x.pin === p);
+      if (!match) {
+        document.getElementById('loginMsg').textContent = 'Credenciales inválidas.';
+        return;
+      }
+      document.getElementById('loginMsg').textContent = '';
       authSession = match;
       document.getElementById('authUser').textContent = `Autoriza: ${match.name}`;
       document.getElementById('loginView').classList.add('hidden');
