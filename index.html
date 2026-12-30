@@ -200,7 +200,7 @@
 
     <section class="panel hidden" id="cierrePanel">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h2 style="margin: 0;">Cierre de caja a ciegas</h2>
+        <h2 style="margin: 0;">Cierre de caja a ciegas — <span id="cierreCajaLabel"></span></h2>
         <button type="button" class="btn-secondary" id="ocultarCierreBtn">Ocultar</button>
       </div>
       <div class="muted">Declara el conteo físico del turno. El sistema no muestra totales esperados ni diferencias.</div>
@@ -231,6 +231,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <h2 style="margin: 0;">Facturas</h2>
         <div class="controls">
+          <button type="button" class="btn-secondary" id="toggleScopeBtn">Ver: Caja activa</button>
           <button type="button" class="btn-secondary" id="syncLocalBtn">Sincronizar pendientes</button>
           <button type="button" class="btn-secondary" id="refreshInvoicesBtn">Actualizar</button>
         </div>
@@ -313,11 +314,12 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "TU_SUPABASE_URL";
-    const SUPABASE_ANON_KEY = "TU_SUPABASE_ANON_KEY";
+    const SUPABASE_URL = "https://eqgvfjnlethbtneifgpk.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G";
 
     const STORAGE_FACTURAS = "frutamix_facturas_local_v1";
     const STORAGE_CIERRES = "frutamix_cierres_local_v1";
+    const STORAGE_CAJAS = "frutamix_cajas_estado_v1";
 
     const USUARIOS = {
       oscar: { nombre: "Oscar", pass: "2212", rol: "admin" },
@@ -391,22 +393,59 @@
       ]
     };
 
+    function crearCajaVacia() {
+      return {
+        abierta: false,
+        fondoInicial: 500,
+        pedido: [],
+        pagos: [{ metodo: "Efectivo", moneda: "C$", monto: "" }]
+      };
+    }
+
+    function cargarCajasEstado() {
+      const base = { "Caja #1": crearCajaVacia(), "Caja #2": crearCajaVacia() };
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_CAJAS) || "{}");
+        for (const k of ["Caja #1", "Caja #2"]) {
+          if (raw[k]) {
+            base[k] = {
+              abierta: Boolean(raw[k].abierta),
+              fondoInicial: Number(raw[k].fondoInicial ?? 500),
+              pedido: Array.isArray(raw[k].pedido) ? raw[k].pedido : [],
+              pagos: Array.isArray(raw[k].pagos) && raw[k].pagos.length
+                ? raw[k].pagos
+                : [{ metodo: "Efectivo", moneda: "C$", monto: "" }]
+            };
+          }
+        }
+      } catch (_) {}
+      return base;
+    }
+
+    function guardarCajasEstado() {
+      localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
+    }
+
     let sb = null;
     let sesion = null;
-    let cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
+    let cajaActiva = "Caja #1";
+    let cajasEstado = cargarCajasEstado();
+    let verTodasLasCajas = false;
     let anulacionAutorizada = null;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
-    let pedido = [];
-    let pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
     let facturasCache = [];
+
+    function getCaja(nombre = cajaActiva) {
+      if (!cajasEstado[nombre]) cajasEstado[nombre] = crearCajaVacia();
+      return cajasEstado[nombre];
+    }
 
     function inicializarSupabase() {
       if (
         window.supabase &&
         typeof window.supabase.createClient === "function" &&
         SUPABASE_URL.startsWith("https://") &&
-        SUPABASE_ANON_KEY.length > 20 &&
-        SUPABASE_ANON_KEY !== "TU_SUPABASE_ANON_KEY"
+        SUPABASE_ANON_KEY.length > 20
       ) {
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       }
@@ -437,24 +476,32 @@
     }
 
     function actualizarEstadoCajaUI() {
+      const st = getCaja(cajaActiva);
       const badge = document.getElementById("registerStateBadge");
       const openBtn = document.getElementById("openRegisterBtn");
       const closeBtn = document.getElementById("closeRegisterBtn");
       const checkoutBtn = document.getElementById("checkoutBtn");
 
-      if (cajaEstado.abierta) {
-        badge.textContent = `Abierta (${cajaEstado.caja} · ${Number(cajaEstado.fondoInicial).toFixed(2)} C$)`;
+      document.getElementById("cajaSelect").value = cajaActiva;
+      document.getElementById("cierreCajaLabel").textContent = cajaActiva;
+
+      if (st.abierta) {
+        badge.textContent = `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)`;
         badge.className = "badge-open";
         openBtn.disabled = true;
         closeBtn.disabled = false;
         checkoutBtn.disabled = false;
       } else {
-        badge.textContent = "Cerrada";
+        badge.textContent = `Cerrada (${cajaActiva})`;
         badge.className = "badge-closed";
         openBtn.disabled = false;
         closeBtn.disabled = true;
         checkoutBtn.disabled = true;
       }
+
+      document.getElementById("toggleScopeBtn").textContent = verTodasLasCajas
+        ? "Ver: Todas las cajas"
+        : `Ver: ${cajaActiva}`;
 
       if (sesion) {
         const pendientes = leerLocal(STORAGE_FACTURAS).filter((f) => f._local).length;
@@ -462,6 +509,16 @@
         document.getElementById("sessionInfo").textContent =
           `Usuario: ${sesion.nombre} (${sesion.rol}) · ${modoTxt}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
       }
+    }
+
+    function cambiarCajaActiva(nuevaCaja) {
+      cajaActiva = nuevaCaja;
+      document.getElementById("cierrePanel").classList.add("hidden");
+      document.getElementById("posStatus").textContent = "";
+      actualizarEstadoCajaUI();
+      renderOrder();
+      renderPayments();
+      renderInvoicesTable();
     }
 
     function mostrarLogin() {
@@ -478,14 +535,16 @@
       document.getElementById("loginStatus").textContent = "";
     }
 
-    function mostrarApertura() {
+    function mostrarApertura(cajaObjetivo = cajaActiva) {
+      cajaActiva = cajaObjetivo;
+      const st = getCaja(cajaActiva);
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
       document.getElementById("openingUserInfo").textContent = `Turno de ${sesion.nombre}`;
-      document.getElementById("openingCajaSelect").value = cajaEstado.caja || "Caja #1";
-      document.getElementById("openingAmountInput").value = "500";
+      document.getElementById("openingCajaSelect").value = cajaActiva;
+      document.getElementById("openingAmountInput").value = String(st.fondoInicial ?? 500);
       document.getElementById("openingStatus").textContent = "";
     }
 
@@ -493,7 +552,6 @@
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
-      document.getElementById("cajaSelect").value = cajaEstado.caja || "Caja #1";
       actualizarEstadoCajaUI();
       renderTabs();
       renderProducts();
@@ -514,13 +572,22 @@
       }
       document.getElementById("loginStatus").textContent = "";
       sesion = valid;
-      if (cajaEstado.abierta) mostrarApp();
-      else mostrarApertura();
+      if (getCaja(cajaActiva).abierta) mostrarApp();
+      else mostrarApertura(cajaActiva);
     }
 
     document.getElementById("loginBtn").onclick = entrarLogin;
     document.getElementById("loginUser").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
     document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
+
+    document.getElementById("cajaSelect").onchange = (e) => {
+      cambiarCajaActiva(e.target.value);
+    };
+
+    document.getElementById("openingCajaSelect").onchange = (e) => {
+      const k = e.target.value;
+      document.getElementById("openingAmountInput").value = String(getCaja(k).fondoInicial ?? 500);
+    };
 
     document.getElementById("confirmOpeningBtn").onclick = async () => {
       const status = document.getElementById("openingStatus");
@@ -530,11 +597,16 @@
         status.textContent = "Ingresa un monto inicial válido.";
         return;
       }
-      cajaEstado = { abierta: true, caja, fondoInicial: Number(fondo.toFixed(2)) };
+      cajaActiva = caja;
+      const st = getCaja(cajaActiva);
+      st.abierta = true;
+      st.fondoInicial = Number(fondo.toFixed(2));
+      guardarCajasEstado();
+
       const aperturaRow = {
-        caja,
+        caja: cajaActiva,
         cajero: sesion.nombre,
-        efectivo_cordobas: cajaEstado.fondoInicial,
+        efectivo_cordobas: st.fondoInicial,
         modo: "apertura",
         observacion: "Apertura de caja",
         fecha: new Date().toISOString()
@@ -558,12 +630,13 @@
 
     document.getElementById("openRegisterBtn").onclick = () => {
       if (!sesion) { mostrarLogin(); return; }
-      if (!cajaEstado.abierta) mostrarApertura();
+      if (!getCaja(cajaActiva).abierta) mostrarApertura(cajaActiva);
     };
 
     document.getElementById("closeRegisterBtn").onclick = () => {
       if (!sesion) { mostrarLogin(); return; }
       document.getElementById("openingView").classList.add("hidden");
+      document.getElementById("cierreCajaLabel").textContent = cajaActiva;
       document.getElementById("cierrePanel").classList.remove("hidden");
       document.getElementById("cierreStatus").textContent = "";
     };
@@ -572,14 +645,8 @@
       document.getElementById("cierrePanel").classList.add("hidden");
     };
 
-    document.getElementById("logoutBtn").onclick = () => {
-      cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
-      mostrarLogin();
-    };
-    document.getElementById("openingLogoutBtn").onclick = () => {
-      cajaEstado = { abierta: false, caja: "Caja #1", fondoInicial: 500 };
-      mostrarLogin();
-    };
+    document.getElementById("logoutBtn").onclick = mostrarLogin;
+    document.getElementById("openingLogoutBtn").onclick = mostrarLogin;
 
     function getTasa() {
       const val = parseFloat(document.getElementById("tasaInput").value);
@@ -626,19 +693,22 @@
     }
 
     function addToOrder(categoria, nombre, tamano, precio, sku = null) {
+      const st = getCaja(cajaActiva);
       const key = `${categoria}|${nombre}|${tamano}`;
-      const existing = pedido.find((i) => i.key === key);
+      const existing = st.pedido.find((i) => i.key === key);
       if (existing) existing.cantidad += 1;
-      else pedido.push({ key, sku, categoria, nombre, tamano, precio, cantidad: 1 });
+      else st.pedido.push({ key, sku, categoria, nombre, tamano, precio, cantidad: 1 });
+      guardarCajasEstado();
       renderOrder();
     }
 
     function renderOrder() {
+      const st = getCaja(cajaActiva);
       const list = document.getElementById("orderList");
-      if (!pedido.length) {
+      if (!st.pedido.length) {
         list.innerHTML = `<div class="muted">Sin productos agregados.</div>`;
       } else {
-        list.innerHTML = pedido.map((item, idx) => `
+        list.innerHTML = st.pedido.map((item, idx) => `
           <div class="order-item">
             <div>
               <strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/>
@@ -654,12 +724,18 @@
       updateTotals();
     }
 
-    window.removeItem = (idx) => { pedido.splice(idx, 1); renderOrder(); };
+    window.removeItem = (idx) => {
+      const st = getCaja(cajaActiva);
+      st.pedido.splice(idx, 1);
+      guardarCajasEstado();
+      renderOrder();
+    };
 
     function renderPayments() {
+      const st = getCaja(cajaActiva);
       const cont = document.getElementById("paymentsList");
       cont.innerHTML = "";
-      pagos.forEach((p, idx) => {
+      st.pagos.forEach((p, idx) => {
         const row = document.createElement("div");
         row.className = "pay-row";
         row.innerHTML = `
@@ -680,23 +756,34 @@
       updateTotals();
     }
 
-    window.updatePay = (i, field, val) => { pagos[i][field] = val; updateTotals(); };
+    window.updatePay = (i, field, val) => {
+      const st = getCaja(cajaActiva);
+      st.pagos[i][field] = val;
+      guardarCajasEstado();
+      updateTotals();
+    };
+
     window.removePay = (i) => {
-      if (pagos.length > 1) pagos.splice(i, 1);
-      else pagos[0].monto = "";
+      const st = getCaja(cajaActiva);
+      if (st.pagos.length > 1) st.pagos.splice(i, 1);
+      else st.pagos[0].monto = "";
+      guardarCajasEstado();
       renderPayments();
     };
 
     document.getElementById("addPayBtn").onclick = () => {
-      if (pagos.length >= 3) return;
-      pagos.push({ metodo: "Efectivo", moneda: "C$", monto: "" });
+      const st = getCaja(cajaActiva);
+      if (st.pagos.length >= 3) return;
+      st.pagos.push({ metodo: "Efectivo", moneda: "C$", monto: "" });
+      guardarCajasEstado();
       renderPayments();
     };
 
     function updateTotals() {
+      const st = getCaja(cajaActiva);
       const tasa = getTasa();
-      const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
+      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
+      const cubiertoC = st.pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       const diff = cubiertoC - totalC;
       const el = document.getElementById("vueltoCordobas");
 
@@ -714,8 +801,10 @@
     }
 
     document.getElementById("clearOrderBtn").onclick = () => {
-      pedido = [];
-      pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      const st = getCaja(cajaActiva);
+      st.pedido = [];
+      st.pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      guardarCajasEstado();
       renderOrder();
       renderPayments();
     };
@@ -752,25 +841,26 @@
 
     document.getElementById("checkoutBtn").onclick = async () => {
       const status = document.getElementById("posStatus");
-      if (!cajaEstado.abierta) { status.textContent = "La caja está cerrada."; return; }
-      if (!pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
+      const st = getCaja(cajaActiva);
+      if (!st.abierta) { status.textContent = `${cajaActiva} está cerrada.`; return; }
+      if (!st.pedido.length) { status.textContent = "Agrega al menos un producto."; return; }
 
       const tasa = getTasa();
-      const totalC = pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
-      const cubiertoC = pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
+      const totalC = st.pedido.reduce((acc, i) => acc + i.precio * i.cantidad, 0);
+      const cubiertoC = st.pagos.reduce((acc, p) => acc + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       if (cubiertoC < totalC) { status.textContent = "Monto insuficiente."; return; }
 
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
-      const metodosTexto = pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
+      const metodosTexto = st.pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => p.metodo).join(", ") || "Efectivo";
       const facturaPayload = {
         correlativo,
-        caja: document.getElementById("cajaSelect").value,
+        caja: cajaActiva,
         cajero: sesion.nombre,
         pago: metodosTexto,
         total: Number(totalC.toFixed(2)),
         vuelto: Number((cubiertoC - totalC).toFixed(2)),
         estado: "emitida",
-        detalle: JSON.parse(JSON.stringify(pedido)),
+        detalle: JSON.parse(JSON.stringify(st.pedido)),
         fecha: new Date().toISOString()
       };
 
@@ -796,14 +886,15 @@
         const locales = leerLocal(STORAGE_FACTURAS);
         locales.unshift({ id: `LOC-${Date.now()}`, ...facturaPayload, _local: true });
         guardarLocal(STORAGE_FACTURAS, locales);
-        status.textContent = `Factura ${correlativo} guardada en respaldo local.`;
+        status.textContent = `Factura ${correlativo} guardada en ${cajaActiva} (local).`;
       } else {
-        status.textContent = `Factura ${correlativo} registrada en Supabase.`;
+        status.textContent = `Factura ${correlativo} registrada en ${cajaActiva} (Supabase).`;
       }
 
       abrirTicket(facturaPayload);
-      pedido = [];
-      pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      st.pedido = [];
+      st.pagos = [{ metodo: "Efectivo", moneda: "C$", monto: "" }];
+      guardarCajasEstado();
       renderOrder();
       renderPayments();
       actualizarEstadoCajaUI();
@@ -812,8 +903,9 @@
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
       const status = document.getElementById("cierreStatus");
+      const st = getCaja(cajaActiva);
       const cierrePayload = {
-        caja: document.getElementById("cajaSelect").value,
+        caja: cajaActiva,
         cajero: sesion.nombre,
         tasa_cambio: getTasa(),
         efectivo_cordobas: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
@@ -852,10 +944,17 @@
 
       ["cierreEfectivoCordobas", "cierreEfectivoDolares", "cierreTransferencias", "cierreTarjetas", "cierreNota"]
         .forEach((id) => { document.getElementById(id).value = ""; });
-      cajaEstado.abierta = false;
+      st.abierta = false;
+      guardarCajasEstado();
       document.getElementById("cierrePanel").classList.add("hidden");
       actualizarEstadoCajaUI();
-      status.textContent = enviado ? "Cierre enviado a Supabase. Caja cerrada." : "Cierre guardado en respaldo local. Caja cerrada.";
+      status.textContent = enviado ? `Cierre de ${cajaActiva} enviado.` : `Cierre de ${cajaActiva} guardado en respaldo local.`;
+    };
+
+    document.getElementById("toggleScopeBtn").onclick = () => {
+      verTodasLasCajas = !verTodasLasCajas;
+      actualizarEstadoCajaUI();
+      renderInvoicesTable();
     };
 
     async function sincronizarPendientes() {
@@ -917,29 +1016,18 @@
       } catch (_) {}
     }
 
-    async function loadInvoices() {
+    function renderInvoicesTable() {
       const body = document.getElementById("invoicesBody");
-      const locales = leerLocal(STORAGE_FACTURAS);
-      let remotas = [];
+      const filas = verTodasLasCajas
+        ? facturasCache
+        : facturasCache.filter((f) => (f.caja || "Caja #1") === cajaActiva);
 
-      if (sb) {
-        try {
-          const { data, error } = await sb
-            .from("facturas")
-            .select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at")
-            .order("id", { ascending: false })
-            .limit(25);
-          if (!error && Array.isArray(data)) remotas = data;
-        } catch (_) {}
-      }
-
-      facturasCache = [...locales, ...remotas];
-      if (!facturasCache.length) {
-        body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas registradas aún.</td></tr>`;
+      if (!filas.length) {
+        body.innerHTML = `<tr><td colspan="8" class="muted">Sin facturas para ${verTodasLasCajas ? "ninguna caja" : cajaActiva}.</td></tr>`;
         return;
       }
 
-      body.innerHTML = facturasCache.map((f) => `
+      body.innerHTML = filas.map((f) => `
         <tr>
           <td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td>
           <td>${f.caja ?? "-"}</td>
@@ -951,6 +1039,25 @@
           <td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td>
         </tr>
       `).join("");
+    }
+
+    async function loadInvoices() {
+      const locales = leerLocal(STORAGE_FACTURAS);
+      let remotas = [];
+
+      if (sb) {
+        try {
+          const { data, error } = await sb
+            .from("facturas")
+            .select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at")
+            .order("id", { ascending: false })
+            .limit(50);
+          if (!error && Array.isArray(data)) remotas = data;
+        } catch (_) {}
+      }
+
+      facturasCache = [...locales, ...remotas];
+      renderInvoicesTable();
     }
 
     document.getElementById("refreshInvoicesBtn").onclick = loadInvoices;
@@ -999,7 +1106,7 @@
         body.innerHTML = `<tr><td colspan="6" class="muted">Sin facturas.</td></tr>`;
         return;
       }
-      body.innerHTML = facturasCache.slice(0, 30).map((f) => `
+      body.innerHTML = facturasCache.slice(0, 40).map((f) => `
         <tr>
           <td>${f.correlativo ?? f.id}</td>
           <td>${f.caja ?? "-"}</td>
