@@ -7,7 +7,7 @@
   <style>
     html, body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; box-sizing: border-box; }
     *, *::before, *::after { box-sizing: border-box; }
-    .box, .panel { max-width: 920px; margin: 0 auto 16px; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 16px; }
+    .box, .panel { max-width: 960px; margin: 0 auto 16px; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 16px; }
     .login-box { max-width: 380px; margin: 48px auto; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
     input, select { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; }
@@ -79,13 +79,12 @@
     </div>
   </div>
 
-  <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
     const STORAGE_FACTURAS = 'frutamix_facturas_local_v1';
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabase = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
     const norm = (v = '') => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const AUTH_USERS = [
@@ -105,14 +104,10 @@
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_FACTURAS) || '[]');
         return Array.isArray(raw) ? raw : [];
-      } catch (_) {
-        return [];
-      }
+      } catch (_) { return []; }
     };
 
-    const writeLocalInvoices = (rows) => {
-      localStorage.setItem(STORAGE_FACTURAS, JSON.stringify(rows));
-    };
+    const writeLocalInvoices = (rows) => localStorage.setItem(STORAGE_FACTURAS, JSON.stringify(rows));
 
     const extractCajaNum = (r) => {
       if (r.caja_id != null) return String(r.caja_id);
@@ -126,21 +121,14 @@
       const corrFilter = norm(document.getElementById('searchCorr').value);
 
       let remoteRows = [];
-      try {
-        const { data, error } = await supabase
-          .from('facturas')
-          .select('*')
-          .order('id', { ascending: false })
-          .limit(50);
-        if (!error && Array.isArray(data)) remoteRows = data;
-      } catch (_) {}
+      if (supabase) {
+        try {
+          const { data, error } = await supabase.from('facturas').select('*').order('id', { ascending: false }).limit(50);
+          if (!error && Array.isArray(data)) remoteRows = data;
+        } catch (_) {}
+      }
 
-      const localRows = readLocalInvoices().map((f, i) => ({
-        ...f,
-        id: f.id ?? `LOC-${i + 1}`,
-        _local: true
-      }));
-
+      const localRows = readLocalInvoices().map((f, i) => ({ ...f, id: f.id ?? `LOC-${i + 1}`, _local: true }));
       const combined = [...localRows, ...remoteRows].filter((r) => {
         const cNum = extractCajaNum(r);
         const cajero = norm(r.usuario_login || r.cajero || '');
@@ -167,17 +155,7 @@
         const btn = estado !== 'anulada'
           ? `<button type="button" class="warn" data-id="${encodeURIComponent(String(r.id))}" data-local="${r._local ? '1' : '0'}">Anular</button>`
           : 'Anulada';
-
-        return `<tr>
-          <td>${r.id} ${r._local ? '<span class="tag">(local)</span>' : ''}</td>
-          <td>Caja #${cNum}</td>
-          <td>${corr}</td>
-          <td>${cajero}</td>
-          <td>${pago}</td>
-          <td>${totalC}</td>
-          <td>${estado}</td>
-          <td>${btn}</td>
-        </tr>`;
+        return `<tr><td>${r.id} ${r._local ? '<span class="tag">(local)</span>' : ''}</td><td>Caja #${cNum}</td><td>${corr}</td><td>${cajero}</td><td>${pago}</td><td>${totalC}</td><td>${estado}</td><td>${btn}</td></tr>`;
       }).join('');
 
       body.querySelectorAll('[data-id]').forEach((b) => {
@@ -187,14 +165,12 @@
 
     async function annulInvoice(facturaId, isLocal) {
       if (!authSession?.canAnnul) return setMsg('Usuario sin permiso para anular.', true);
-      const motivo = prompt('Motivo de anulación:', 'Error de digitación del cajero');
+      const motivo = window.prompt('Motivo de anulación:', 'Error de digitación del cajero');
       if (!motivo) return;
 
       if (isLocal || String(facturaId).startsWith('LOC-')) {
         const rows = readLocalInvoices().map((f) =>
-          String(f.id) === String(facturaId)
-            ? { ...f, estado: 'anulada', anulada_por: authSession.name, motivo_anulacion: motivo.trim() }
-            : f
+          String(f.id) === String(facturaId) ? { ...f, estado: 'anulada', anulada_por: authSession.name, motivo_anulacion: motivo.trim() } : f
         );
         writeLocalInvoices(rows);
         setMsg(`Factura ${facturaId} anulada en respaldo local por ${authSession.name}.`);
@@ -202,49 +178,41 @@
         return;
       }
 
+      if (!supabase) return setMsg('Sin conexión a Supabase.', true);
       const numId = Number(facturaId);
       const { error } = await supabase.rpc('anular_factura', {
-        p_factura_id: numId,
-        p_codigo_vendedor: String(authSession.id),
-        p_pin: authSession.pin,
+        p_factura_id: numId, p_codigo_vendedor: String(authSession.id), p_pin: authSession.pin,
         p_motivo: `${motivo.trim()} (Autorizado por ${authSession.name})`
       });
-
       if (error) {
-        const { error: updErr } = await supabase
-          .from('facturas')
-          .update({ estado: 'anulada' })
-          .eq('id', numId);
+        const { error: updErr } = await supabase.from('facturas').update({ estado: 'anulada' }).eq('id', numId);
         if (updErr) return setMsg('No se pudo anular: ' + error.message, true);
       }
-
       setMsg(`Factura #${facturaId} anulada por ${authSession.name}.`);
       await searchInvoices();
     }
 
-    document.getElementById('btnLogin').onclick = async () => {
+    function doLogin() {
       const u = norm(document.getElementById('loginUser').value);
       const p = String(document.getElementById('loginPass').value || '').trim();
       const match = AUTH_USERS.find((x) => x.key === u && x.pin === p);
-      if (!match) {
-        document.getElementById('loginMsg').textContent = 'Credenciales inválidas.';
-        return;
-      }
+      if (!match) { document.getElementById('loginMsg').textContent = 'Credenciales inválidas.'; return; }
       document.getElementById('loginMsg').textContent = '';
       authSession = match;
       document.getElementById('authUser').textContent = `Autoriza: ${match.name}`;
       document.getElementById('loginView').classList.add('hidden');
       document.getElementById('panelView').classList.remove('hidden');
-      await searchInvoices();
-    };
+      searchInvoices();
+    }
 
+    document.getElementById('btnLogin').onclick = doLogin;
+    document.getElementById('loginPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
     document.getElementById('btnLogout').onclick = () => {
       authSession = null;
       document.getElementById('loginPass').value = '';
       document.getElementById('panelView').classList.add('hidden');
       document.getElementById('loginView').classList.remove('hidden');
     };
-
     document.getElementById('btnSearch').onclick = searchInvoices;
   </script>
 </body>
