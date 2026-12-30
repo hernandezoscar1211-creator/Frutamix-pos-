@@ -6,11 +6,12 @@
   <title>Frutamix#1 POS</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #111; color: #f5f5f5; margin: 0; padding: 16px; }
-    h1, h2 { margin: 0 0 12px; }
+    h1, h2, h3 { margin: 0 0 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
     button { background: #1f7a3e; color: #fff; border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
     button.sec { background: #2d3748; }
     button.warn { background: #b45309; }
+    button.del { background: #7f1d1d; padding: 8px 10px; }
     select, input { background: #1c1c1c; color: #f5f5f5; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font-size: 15px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 16px; }
     .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 10px; }
@@ -18,73 +19,91 @@
     .cart { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
     .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #262626; }
     .box-calc { background: #141414; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; margin-top: 10px; }
+    .pay-line { display: grid; grid-template-columns: 1.2fr 0.8fr 1fr auto; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .status-ok { color: #4ade80; font-weight: 700; }
+    .status-err { color: #f87171; font-weight: 700; }
+    .login-box { max-width: 380px; margin: 48px auto; background: #181818; border: 1px solid #333; border-radius: 10px; padding: 20px; }
+    .login-box input { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #2a2a2a; font-size: 14px; }
     #msg { margin: 10px 0; color: #9ae6b4; min-height: 20px; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
-  <h1>Frutamix#1 — Caja # 1 (Turno 2)</h1>
 
-  <div class="row">
-    <button id="btnReload" class="sec">Actualizar facturas</button>
-    <button id="btnTest">Nueva factura prueba (100)</button>
-    <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
+  <div id="loginView" class="login-box">
+    <h2>Iniciar sesión — Frutamix#1</h2>
+    <label for="loginUser">Usuario</label>
+    <input id="loginUser" type="text" autocomplete="username" placeholder="Ej. Oscar Hernández" />
+    <label for="loginPass">Contraseña</label>
+    <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••" />
+    <button id="btnLogin" style="width:100%">Entrar al POS</button>
+    <div id="loginMsg" style="margin-top:10px; color:#f87171; min-height:20px;"></div>
   </div>
-  <div id="msg"></div>
 
-  <h2>Catálogo</h2>
-  <div id="catalog" class="grid">Cargando productos...</div>
-
-  <div class="cart">
-    <h2>Pedido del cliente</h2>
-    <div id="cartItems">Sin productos agregados.</div>
-
-    <div class="row" style="margin-top:12px; justify-content:space-between;">
-      <label for="payMethod"><strong>Método de pago:</strong></label>
-      <select id="payMethod">
-        <option value="Efectivo">Efectivo</option>
-        <option value="Transferencia">Transferencia</option>
-        <option value="Tarjeta">Tarjeta</option>
-        <option value="QR / Billetera">QR / Billetera</option>
-        <option value="Mixto">Mixto</option>
-      </select>
-    </div>
-
-    <div class="box-calc">
-      <div class="row" style="justify-content:space-between;">
-        <label for="payCurrency"><strong>Moneda recibida:</strong></label>
-        <select id="payCurrency">
-          <option value="NIO">Córdobas (C$)</option>
-          <option value="USD">Dólares (USD)</option>
-        </select>
-      </div>
-      <div class="row" style="justify-content:space-between;">
-        <label for="cashReceived"><strong>Monto recibido:</strong></label>
-        <input id="cashReceived" type="number" step="0.01" min="0" placeholder="0.00" style="width:140px" />
-      </div>
-      <div class="row" style="justify-content:space-between; margin-bottom:0;">
-        <span>Total USD: <strong><span id="totalUsd">0.00</span> $</strong></span>
-        <span>Vuelto: <strong><span id="changeDue">0.00</span> C$</strong></span>
-      </div>
-    </div>
-
-    <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <strong>Total: <span id="cartTotal">0.00</span> C$ / <span id="cartTotalUsd">0.00</span> $</strong>
+  <div id="posView" class="hidden">
+    <div class="row" style="justify-content:space-between;">
+      <h1>Frutamix#1 — Caja # 1 (Turno 2)</h1>
       <div class="row" style="margin:0;">
-        <button id="btnClear" class="sec">Limpiar</button>
-        <button id="btnCharge">Cobrar y facturar</button>
+        <span id="sessionUser" style="color:#aaa;"></span>
+        <button id="btnLogout" class="sec">Cerrar sesión</button>
       </div>
     </div>
-  </div>
 
-  <h2>Facturas del turno</h2>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th><th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th></tr>
-    </thead>
-    <tbody id="invoicesBody"></tbody>
-  </table>
+    <div class="row">
+      <button id="btnReload" class="sec">Actualizar facturas</button>
+      <button id="btnTest">Nueva factura prueba (100)</button>
+      <label>Tasa C$/USD: <input id="fxRate" type="number" step="0.01" min="1" value="36.60" style="width:95px" /></label>
+    </div>
+    <div id="msg"></div>
+
+    <h2>Catálogo</h2>
+    <div id="catalog" class="grid">Cargando productos...</div>
+
+    <div class="cart">
+      <h2>Pedido del cliente</h2>
+      <div id="cartItems">Sin productos agregados.</div>
+
+      <div class="box-calc">
+        <div class="row" style="justify-content:space-between;">
+          <strong>Métodos de pago (hasta 3):</strong>
+          <button id="btnAddPay" type="button" class="sec">+ Agregar método</button>
+        </div>
+
+        <div id="payLines"></div>
+
+        <div class="row" style="justify-content:space-between; margin-top:8px; margin-bottom:4px;">
+          <span>Total factura: <strong><span id="totalC">0.00</span> C$ / <span id="totalUsd">0.00</span> $</strong></span>
+          <span>Cubierto: <strong><span id="paidC">0.00</span> C$</strong></span>
+        </div>
+
+        <div class="row" style="justify-content:space-between; margin-bottom:0;">
+          <span id="balanceLabel">Estado: <strong>0.00 C$</strong></span>
+          <small id="cashlessNote" style="color:#aaa;"></small>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <strong>Total: <span id="cartTotal">0.00</span> C$ / <span id="cartTotalUsd">0.00</span> $</strong>
+        <div class="row" style="margin:0;">
+          <button id="btnClear" class="sec">Limpiar</button>
+          <button id="btnCharge">Cobrar y facturar</button>
+        </div>
+      </div>
+    </div>
+
+    <h2>Facturas del turno</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th>
+          <th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th>
+        </tr>
+      </thead>
+      <tbody id="invoicesBody"></tbody>
+    </table>
+  </div>
 
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -95,8 +114,29 @@
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2, turno_id: 2 };
 
+    const normalizeText = (v = '') =>
+      String(v)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const LOCAL_USERS = [
+      {
+        name: 'Oscar Hernández',
+        key: normalizeText('Oscar Hernández'),
+        pin: '2122',
+        role: 'vendedor',
+        canAnnul: true
+      }
+    ];
+
+    const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta', 'QR / Billetera', 'Mixto'];
+    let currentSession = null;
     let products = [];
     const cart = new Map();
+    let payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
 
     const $msg = document.getElementById('msg');
     const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
@@ -112,21 +152,94 @@
       return sum;
     }
 
+    function isCardOrTransfer(method) {
+      return method === 'Tarjeta' || method === 'Transferencia';
+    }
+
+    function renderPayLines() {
+      const el = document.getElementById('payLines');
+      el.innerHTML = payLines.map((line, idx) => `
+        <div class="pay-line">
+          <select data-idx="${idx}" data-field="method">
+            ${METHODS.map(m => `<option value="${m}" ${line.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+          <select data-idx="${idx}" data-field="currency">
+            <option value="NIO" ${line.currency === 'NIO' ? 'selected' : ''}>C$</option>
+            <option value="USD" ${line.currency === 'USD' ? 'selected' : ''}>USD</option>
+          </select>
+          <input type="number" step="0.01" min="0" placeholder="Monto" data-idx="${idx}" data-field="amount" value="${line.amount}" />
+          ${payLines.length > 1 ? `<button type="button" class="del" data-rem="${idx}">✕</button>` : '<span></span>'}
+        </div>
+      `).join('');
+
+      el.querySelectorAll('select, input').forEach(ctrl => {
+        const handler = () => {
+          const i = Number(ctrl.dataset.idx);
+          const f = ctrl.dataset.field;
+          payLines[i][f] = ctrl.value;
+          calcPayment();
+        };
+        ctrl.addEventListener('input', handler);
+        ctrl.addEventListener('change', handler);
+      });
+
+      el.querySelectorAll('[data-rem]').forEach(btn => {
+        btn.onclick = () => {
+          payLines.splice(Number(btn.dataset.rem), 1);
+          renderPayLines();
+          calcPayment();
+        };
+      });
+
+      document.getElementById('btnAddPay').disabled = payLines.length >= 3;
+      calcPayment();
+    }
+
     function calcPayment() {
       const totalC = getTotal();
       const rate = getRate();
       const totalUsd = Number((totalC / rate).toFixed(2));
-      const currency = document.getElementById('payCurrency').value;
-      const receivedRaw = Number(document.getElementById('cashReceived').value || 0);
-      const receivedC = currency === 'USD' ? receivedRaw * rate : receivedRaw;
-      const changeC = receivedRaw > 0 ? Math.max(0, receivedC - totalC) : 0;
+
+      const hasAnyAmount = payLines.some(l => String(l.amount).trim() !== '' && Number(l.amount) > 0);
+      const allCardOrTransfer = payLines.every(l => isCardOrTransfer(l.method));
+
+      let paidC = 0;
+      const normalized = payLines.map(l => {
+        const raw = Number(l.amount || 0);
+        const inC = l.currency === 'USD' ? raw * rate : raw;
+        paidC += inC;
+        return { method: l.method, currency: l.currency, amount: raw, amount_cordobas: Number(inC.toFixed(2)) };
+      });
+
+      const effectivePaidC = (!hasAnyAmount && allCardOrTransfer && totalC > 0) ? totalC : paidC;
+      const diff = effectivePaidC - totalC;
+      const faltanteC = diff < -0.009 ? Math.abs(diff) : 0;
+      const vueltoC = diff > 0.009 ? diff : 0;
 
       document.getElementById('cartTotal').textContent = totalC.toFixed(2);
       document.getElementById('cartTotalUsd').textContent = totalUsd.toFixed(2);
+      document.getElementById('totalC').textContent = totalC.toFixed(2);
       document.getElementById('totalUsd').textContent = totalUsd.toFixed(2);
-      document.getElementById('changeDue').textContent = changeC.toFixed(2);
+      document.getElementById('paidC').textContent = effectivePaidC.toFixed(2);
 
-      return { totalC, totalUsd, rate, currency, receivedRaw, receivedC, changeC };
+      const balEl = document.getElementById('balanceLabel');
+      const noteEl = document.getElementById('cashlessNote');
+
+      if (totalC <= 0) {
+        balEl.className = '';
+        balEl.innerHTML = 'Estado: <strong>0.00 C$</strong>';
+        noteEl.textContent = '';
+      } else if (faltanteC > 0) {
+        balEl.className = 'status-err';
+        balEl.textContent = `Faltante: ${faltanteC.toFixed(2)} C$`;
+        noteEl.textContent = '';
+      } else {
+        balEl.className = 'status-ok';
+        balEl.textContent = `Vuelto: ${vueltoC.toFixed(2)} C$`;
+        noteEl.textContent = (!hasAnyAmount && allCardOrTransfer) ? 'Monto exacto por Tarjeta/Transferencia' : '';
+      }
+
+      return { totalC, totalUsd, rate, effectivePaidC, faltanteC, vueltoC, hasAnyAmount, allCardOrTransfer, normalized };
     }
 
     function renderCatalog() {
@@ -199,26 +312,37 @@
     async function createInvoice(totalOverride = null) {
       const calc = calcPayment();
       const total = totalOverride ?? calc.totalC;
+
+      if (totalOverride === null) {
+        if (total <= 0) return setMsg('Agrega al menos un producto.', true);
+        if (!calc.hasAnyAmount && !calc.allCardOrTransfer) {
+          return setMsg('Ingresa el monto recibido (solo Tarjeta o Transferencia permiten omitirlo).', true);
+        }
+        if (calc.faltanteC > 0) {
+          return setMsg(`Faltan ${calc.faltanteC.toFixed(2)} C$ para completar la factura.`, true);
+        }
+      }
+
       const totalDolares = Number((total / calc.rate).toFixed(2));
       const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
-      const metodoPago = document.getElementById('payMethod').value;
-
-      if (totalOverride === null && calc.receivedRaw > 0 && calc.receivedC < total) {
-        return setMsg('El monto recibido es menor al total.', true);
-      }
+      const methodsUsed = [...new Set(calc.normalized.map(l => l.method))];
+      const metodoPago = methodsUsed.length > 1 ? 'Mixto' : methodsUsed[0];
 
       const payload = {
         ...CTX,
         numero_correlativo: correlativo,
         correlativo,
         metodo_pago: metodoPago,
-        moneda: calc.currency,
+        detalle_pagos: calc.normalized,
+        moneda: calc.normalized[0]?.currency || 'NIO',
         tasa_cambio: calc.rate,
-        monto_recibido: calc.receivedRaw > 0 ? calc.receivedC : total,
-        vuelto_cordobas: totalOverride === null ? calc.changeC : 0,
+        monto_recibido: totalOverride === null ? Number(calc.effectivePaidC.toFixed(2)) : total,
+        vuelto_cordobas: totalOverride === null ? Number(calc.vueltoC.toFixed(2)) : 0,
+        faltante_cordobas: 0,
         total,
         total_cordobas: total,
         total_dolares: totalDolares,
+        usuario_login: currentSession?.name || 'desconocido',
         estado: 'emitida'
       };
 
@@ -229,21 +353,23 @@
       }
 
       cart.clear();
-      document.getElementById('cashReceived').value = '';
+      payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
+      renderPayLines();
       renderCart();
-      setMsg(`Creada ${correlativo} (${metodoPago}) · ${total.toFixed(2)} C$ / ${totalDolares.toFixed(2)} $`);
+      setMsg(`Creada ${correlativo} (${methodsUsed.join(' + ')}) · Vuelto: ${payload.vuelto_cordobas.toFixed(2)} C$`);
       await loadInvoices();
     }
 
     async function loadInvoices() {
       const { data, error } = await supabase
         .from('facturas')
-        .select('id, numero_correlativo, correlativo, metodo_pago, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado')
+        .select('id, numero_correlativo, correlativo, metodo_pago, detalle_pagos, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado')
         .eq('turno_id', CTX.turno_id)
         .order('id', { ascending: false });
       if (error) return setMsg('Error facturas: ' + error.message, true);
 
       const rate = getRate();
+      const canAnnul = Boolean(currentSession?.canAnnul);
       const body = document.getElementById('invoicesBody');
       body.innerHTML = (data || []).map(f => {
         const corr = f.numero_correlativo || f.correlativo || '-';
@@ -251,16 +377,22 @@
         const fRate = Number(f.tasa_cambio || rate);
         const montoUsd = Number(f.total_dolares ?? (montoC / fRate));
         const vuelto = Number(f.vuelto_cordobas ?? 0).toFixed(2);
+        const pagoTxt = Array.isArray(f.detalle_pagos) && f.detalle_pagos.length > 1
+          ? f.detalle_pagos.map(d => `${d.method} ${d.amount}`).join(' + ')
+          : (f.metodo_pago || '-');
+        const actionHtml = f.estado === 'emitida'
+          ? (canAnnul ? `<button class="warn" data-annul="${f.id}">Anular</button>` : 'Sin permiso')
+          : '-';
         return `
           <tr>
             <td>${f.id}</td>
             <td>${corr}</td>
-            <td>${f.metodo_pago || '-'}</td>
+            <td>${pagoTxt}</td>
             <td>${montoC.toFixed(2)}</td>
             <td>${montoUsd.toFixed(2)}</td>
             <td>${vuelto}</td>
             <td>${f.estado}</td>
-            <td>${f.estado === 'emitida' ? `<button class="warn" data-annul="${f.id}">Anular</button>` : '-'}</td>
+            <td>${actionHtml}</td>
           </tr>
         `;
       }).join('');
@@ -271,9 +403,12 @@
     }
 
     async function annulInvoice(facturaId) {
-      const codigo = prompt('Código vendedor / supervisor:', '01');
+      if (!currentSession?.canAnnul) {
+        return setMsg('Tu usuario no tiene permiso para anular facturas.', true);
+      }
+      const codigo = prompt('Código vendedor:', '01');
       if (!codigo) return;
-      const pin = prompt('PIN supervisor:');
+      const pin = prompt('PIN / contraseña de confirmación:');
       if (!pin) return;
       const motivo = prompt('Motivo de anulación:', 'Error de digitación') || 'Anulación POS';
       const { error } = await supabase.rpc('anular_factura', {
@@ -290,25 +425,71 @@
       await loadInvoices();
     }
 
+    async function enterPos(session) {
+      currentSession = session;
+      document.getElementById('sessionUser').textContent = `${session.name} (${session.role})`;
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('posView').classList.remove('hidden');
+      renderPayLines();
+      await loadProducts();
+      await loadInvoices();
+      renderCart();
+    }
+
+    document.getElementById('btnLogin').onclick = async () => {
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const loginMsg = document.getElementById('loginMsg');
+      loginMsg.textContent = '';
+
+      if (!user || !pass) {
+        loginMsg.textContent = 'Ingresa usuario y contraseña.';
+        return;
+      }
+
+      const localMatch = LOCAL_USERS.find(u => u.key === normalizeText(user) && u.pin === pass);
+      if (localMatch) {
+        await enterPos(localMatch);
+        return;
+      }
+
+      if (user.includes('@')) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: user, password: pass });
+        if (!error && data?.user) {
+          await enterPos({ name: data.user.email, role: 'vendedor', canAnnul: true });
+          return;
+        }
+      }
+
+      loginMsg.textContent = 'Usuario o contraseña incorrectos.';
+    };
+
+    document.getElementById('btnLogout').onclick = async () => {
+      await supabase.auth.signOut().catch(() => {});
+      currentSession = null;
+      document.getElementById('loginPass').value = '';
+      document.getElementById('posView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+    };
+
+    document.getElementById('btnAddPay').onclick = () => {
+      if (payLines.length >= 3) return;
+      payLines.push({ method: 'Transferencia', currency: 'NIO', amount: '' });
+      renderPayLines();
+    };
     document.getElementById('btnReload').onclick = loadInvoices;
     document.getElementById('btnClear').onclick = () => {
       cart.clear();
-      document.getElementById('cashReceived').value = '';
+      payLines = [{ method: 'Efectivo', currency: 'NIO', amount: '' }];
+      renderPayLines();
       renderCart();
     };
     document.getElementById('btnTest').onclick = () => createInvoice(100);
-    document.getElementById('btnCharge').onclick = () => {
-      if (getTotal() <= 0) return setMsg('Agrega al menos un producto.', true);
-      createInvoice();
-    };
-    ['fxRate', 'payCurrency', 'cashReceived'].forEach(id => {
+    document.getElementById('btnCharge').onclick = () => createInvoice();
+    ['fxRate'].forEach(id => {
       document.getElementById(id).addEventListener('input', () => { calcPayment(); loadInvoices(); });
       document.getElementById(id).addEventListener('change', () => { calcPayment(); loadInvoices(); });
     });
-
-    await loadProducts();
-    await loadInvoices();
-    calcPayment();
   </script>
 </body>
 </html>
