@@ -64,13 +64,13 @@
         <input id="cashReceived" type="number" step="0.01" min="0" placeholder="0.00" style="width:140px" />
       </div>
       <div class="row" style="justify-content:space-between; margin-bottom:0;">
-        <span>Total en USD: <strong><span id="totalUsd">0.00</span> $</strong></span>
-        <span>Vuelto / Cambio: <strong><span id="changeDue">0.00</span> C$</strong></span>
+        <span>Total USD: <strong><span id="totalUsd">0.00</span> $</strong></span>
+        <span>Vuelto: <strong><span id="changeDue">0.00</span> C$</strong></span>
       </div>
     </div>
 
     <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <strong>Total: <span id="cartTotal">0.00</span> C$</strong>
+      <strong>Total: <span id="cartTotal">0.00</span> C$ / <span id="cartTotalUsd">0.00</span> $</strong>
       <div class="row" style="margin:0;">
         <button id="btnClear" class="sec">Limpiar</button>
         <button id="btnCharge">Cobrar y facturar</button>
@@ -81,7 +81,7 @@
   <h2>Facturas del turno</h2>
   <table>
     <thead>
-      <tr><th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Acción</th></tr>
+      <tr><th>ID</th><th>Correlativo</th><th>Pago</th><th>Total C$</th><th>Total $</th><th>Vuelto</th><th>Estado</th><th>Acción</th></tr>
     </thead>
     <tbody id="invoicesBody"></tbody>
   </table>
@@ -115,16 +115,18 @@
     function calcPayment() {
       const totalC = getTotal();
       const rate = getRate();
+      const totalUsd = Number((totalC / rate).toFixed(2));
       const currency = document.getElementById('payCurrency').value;
       const receivedRaw = Number(document.getElementById('cashReceived').value || 0);
       const receivedC = currency === 'USD' ? receivedRaw * rate : receivedRaw;
       const changeC = receivedRaw > 0 ? Math.max(0, receivedC - totalC) : 0;
 
       document.getElementById('cartTotal').textContent = totalC.toFixed(2);
-      document.getElementById('totalUsd').textContent = (totalC / rate).toFixed(2);
+      document.getElementById('cartTotalUsd').textContent = totalUsd.toFixed(2);
+      document.getElementById('totalUsd').textContent = totalUsd.toFixed(2);
       document.getElementById('changeDue').textContent = changeC.toFixed(2);
 
-      return { totalC, rate, currency, receivedRaw, receivedC, changeC };
+      return { totalC, totalUsd, rate, currency, receivedRaw, receivedC, changeC };
     }
 
     function renderCatalog() {
@@ -197,6 +199,7 @@
     async function createInvoice(totalOverride = null) {
       const calc = calcPayment();
       const total = totalOverride ?? calc.totalC;
+      const totalDolares = Number((total / calc.rate).toFixed(2));
       const correlativo = 'FM1-' + String(Math.floor(1000 + Math.random() * 9000));
       const metodoPago = document.getElementById('payMethod').value;
 
@@ -215,6 +218,7 @@
         vuelto_cordobas: totalOverride === null ? calc.changeC : 0,
         total,
         total_cordobas: total,
+        total_dolares: totalDolares,
         estado: 'emitida'
       };
 
@@ -227,29 +231,33 @@
       cart.clear();
       document.getElementById('cashReceived').value = '';
       renderCart();
-      setMsg(`Creada ${correlativo} (${metodoPago}) · Vuelto: ${payload.vuelto_cordobas.toFixed(2)} C$`);
+      setMsg(`Creada ${correlativo} (${metodoPago}) · ${total.toFixed(2)} C$ / ${totalDolares.toFixed(2)} $`);
       await loadInvoices();
     }
 
     async function loadInvoices() {
       const { data, error } = await supabase
         .from('facturas')
-        .select('id, numero_correlativo, correlativo, metodo_pago, total, total_cordobas, vuelto_cordobas, estado')
+        .select('id, numero_correlativo, correlativo, metodo_pago, tasa_cambio, total, total_cordobas, total_dolares, vuelto_cordobas, estado')
         .eq('turno_id', CTX.turno_id)
         .order('id', { ascending: false });
       if (error) return setMsg('Error facturas: ' + error.message, true);
 
+      const rate = getRate();
       const body = document.getElementById('invoicesBody');
       body.innerHTML = (data || []).map(f => {
         const corr = f.numero_correlativo || f.correlativo || '-';
-        const monto = f.total_cordobas ?? f.total ?? 0;
+        const montoC = Number(f.total_cordobas ?? f.total ?? 0);
+        const fRate = Number(f.tasa_cambio || rate);
+        const montoUsd = Number(f.total_dolares ?? (montoC / fRate));
         const vuelto = Number(f.vuelto_cordobas ?? 0).toFixed(2);
         return `
           <tr>
             <td>${f.id}</td>
             <td>${corr}</td>
             <td>${f.metodo_pago || '-'}</td>
-            <td>${monto}</td>
+            <td>${montoC.toFixed(2)}</td>
+            <td>${montoUsd.toFixed(2)}</td>
             <td>${vuelto}</td>
             <td>${f.estado}</td>
             <td>${f.estado === 'emitida' ? `<button class="warn" data-annul="${f.id}">Anular</button>` : '-'}</td>
@@ -263,18 +271,21 @@
     }
 
     async function annulInvoice(facturaId) {
-      const codigo = prompt('Código supervisor:', '01');
+      const codigo = prompt('Código vendedor / supervisor:', '01');
       if (!codigo) return;
       const pin = prompt('PIN supervisor:');
       if (!pin) return;
       const motivo = prompt('Motivo de anulación:', 'Error de digitación') || 'Anulación POS';
       const { error } = await supabase.rpc('anular_factura', {
-        p_factura_id: facturaId,
-        p_codigo_supervisor: codigo,
-        p_pin: pin,
-        p_motivo: motivo
+        p_factura_id: Number(facturaId),
+        p_codigo_vendedor: String(codigo).trim(),
+        p_pin: String(pin).trim(),
+        p_motivo: String(motivo).trim()
       });
-      if (error) return setMsg('Error al anular: ' + error.message, true);
+      if (error) {
+        console.error(error);
+        return setMsg('Error al anular: ' + error.message + (error.details ? ' · ' + error.details : ''), true);
+      }
       setMsg('Factura #' + facturaId + ' anulada.');
       await loadInvoices();
     }
@@ -291,8 +302,8 @@
       createInvoice();
     };
     ['fxRate', 'payCurrency', 'cashReceived'].forEach(id => {
-      document.getElementById(id).addEventListener('input', calcPayment);
-      document.getElementById(id).addEventListener('change', calcPayment);
+      document.getElementById(id).addEventListener('input', () => { calcPayment(); loadInvoices(); });
+      document.getElementById(id).addEventListener('change', () => { calcPayment(); loadInvoices(); });
     });
 
     await loadProducts();
