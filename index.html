@@ -57,14 +57,13 @@
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
     const SUPABASE_URL = 'https://eqgvfjnlethbtneifgpk.supabase.co';
-    // Reemplaza por tu clave pública (anon / publishable) actual del proyecto
-    const SUPABASE_ANON_KEY = 'TU_CLAVE_PUBLICA_SUPABASE';
+    const SUPABASE_ANON_KEY = 'sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G';
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const CTX = { sucursal_id: 2, caja_id: 1, cajero_id: 2, turno_id: 2 };
 
     let products = [];
-    const cart = new Map(); // id -> { prod, qty }
+    const cart = new Map();
 
     const $msg = document.getElementById('msg');
     const setMsg = (t, err = false) => { $msg.style.color = err ? '#feb2b2' : '#9ae6b4'; $msg.textContent = t; };
