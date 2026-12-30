@@ -6,24 +6,26 @@
   <title>Frutamix#1 — POS</title>
   <style>
     :root {
-      --bg: #0f1115;
-      --panel: #171a21;
-      --card: #1f2430;
-      --border: #2e3545;
+      --bg: #0d1017;
+      --panel: #151923;
+      --card: #1b2130;
+      --border: #2c3549;
       --text: #f3f5f8;
       --muted: #9aa3b2;
       --green: #1f8a4c;
       --green-hover: #25a159;
       --red: #b83232;
       --orange: #b85d19;
-      --btn: #2d3444;
+      --btn: #283042;
       --accent: #3b82f6;
+      --chile: #f59e0b;
+      --crema: #fb7185;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.08), transparent 45%), var(--bg);
       color: var(--text);
       padding: 16px;
     }
@@ -33,7 +35,7 @@
       margin: 48px auto;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 22px;
       display: grid;
       gap: 12px;
@@ -41,15 +43,16 @@
     label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
     .topbar {
       display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
     }
     .topbar h1 { margin: 0; font-size: 1.2rem; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input, button, a.btn {
-      border-radius: 8px; border: 1px solid var(--border); padding: 9px 12px;
-      font-size: 0.95rem; color: var(--text); background: var(--card); text-decoration: none;
+    select, input, button {
+      border-radius: 9px; border: 1px solid var(--border); padding: 9px 12px;
+      font-size: 0.95rem; color: var(--text); background: var(--card);
     }
-    button, a.btn { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; }
+    button { cursor: pointer; font-weight: 600; transition: transform 0.12s ease, filter 0.15s ease; }
+    button:active { transform: scale(0.98); }
     .btn-green { background: var(--green); border-color: transparent; }
     .btn-green:hover { background: var(--green-hover); }
     .btn-red { background: var(--red); border-color: transparent; }
@@ -60,16 +63,73 @@
     .grid-pos { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
     @media (max-width: 840px) { .grid-pos { grid-template-columns: 1fr; } }
     .panel {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
     }
-    .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; margin-top: 12px; }
+
+    /* Diseño mejorado de tarjetas de producto (zona naranja) */
+    .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 13px; margin-top: 14px; }
     .prod-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-      display: flex; flex-direction: column; gap: 8px;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(165deg, rgba(255, 255, 255, 0.04), rgba(15, 19, 28, 0.92)), var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
-    .prod-title { font-weight: 700; }
-    .variants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .variants button { padding: 7px 6px; font-size: 0.82rem; background: var(--green); border: none; }
+    .prod-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: var(--prod-accent, var(--chile));
+      opacity: 0.9;
+    }
+    .prod-card.cat-chile { --prod-accent: var(--chile); }
+    .prod-card.cat-crema { --prod-accent: var(--crema); }
+    .prod-card:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--prod-accent, var(--chile)) 65%, #fff 15%);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35);
+    }
+    .prod-badge {
+      display: inline-block;
+      width: fit-content;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: #fef3c7;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .prod-card.cat-crema .prod-badge {
+      color: #ffe4e6;
+      background: rgba(251, 113, 133, 0.16);
+      border-color: rgba(251, 113, 133, 0.35);
+    }
+    .prod-title { font-weight: 700; font-size: 1rem; margin-top: 6px; line-height: 1.25; }
+    .variants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .variants button {
+      padding: 8px 6px;
+      font-size: 0.82rem;
+      border-radius: 9px;
+      background: rgba(31, 138, 76, 0.22);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      color: #ecfdf5;
+    }
+    .variants button:hover {
+      background: var(--green);
+      border-color: transparent;
+    }
+
     .order-item {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem;
@@ -95,7 +155,7 @@
     }
     .modal-card {
       width: 100%; max-width: 440px; max-height: 88vh; overflow: auto;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
     }
     .ticket-box {
       background: #12151b; border: 1px dashed var(--border); border-radius: 10px;
@@ -126,18 +186,18 @@
   </section>
 
   <section id="openingView" class="opening-box hidden">
-    <h2 style="margin:0;">Confirmar apertura de caja</h2>
+    <h2 style="margin:0;">Apertura de caja y turno</h2>
     <div class="muted" id="openingUserInfo"></div>
-    <label>Caja
+    <label>Selecciona tu caja
       <select id="openingCajaSelect">
         <option value="Caja #1">Caja #1</option>
         <option value="Caja #2">Caja #2</option>
       </select>
     </label>
-    <label>Fondo inicial (C$)
+    <label>Fondo inicial / monto de apertura (C$)
       <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
     </label>
-    <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura</button>
+    <button type="button" class="btn-green" id="confirmOpeningBtn">Abrir panel de facturación</button>
     <button type="button" class="btn-secondary" id="openingLogoutBtn">Salir</button>
     <div class="status-msg" id="openingStatus"></div>
   </section>
@@ -149,19 +209,11 @@
         <div class="muted" id="sessionInfo"></div>
       </div>
       <div class="controls">
-        <span id="registerStateBadge" class="badge-closed">Cerrada</span>
-        <label>Caja:
-          <select id="cajaSelect">
-            <option value="Caja #1">Caja #1</option>
-            <option value="Caja #2">Caja #2</option>
-          </select>
-        </label>
+        <span id="registerStateBadge" class="badge-open">Abierta</span>
         <label>Tasa C$/$:
           <input id="tasaInput" type="number" step="0.5" value="36.8" style="width: 82px;" />
         </label>
-        <button type="button" class="btn-green" id="openRegisterBtn">Open</button>
-        <button type="button" class="btn-red" id="closeRegisterBtn">Close</button>
-        <a class="btn btn-secondary" href="anulacion.html">Anulaciones</a>
+        <button type="button" class="btn-red" id="closeRegisterBtn">Cerrar caja</button>
         <button type="button" class="btn-secondary" id="logoutBtn">Salir</button>
       </div>
     </header>
@@ -222,7 +274,7 @@
         </label>
       </div>
       <div class="actions">
-        <button type="button" class="btn-orange" id="enviarCierreBtn">Enviar cierre a ciegas</button>
+        <button type="button" class="btn-orange" id="enviarCierreBtn">Enviar cierre y cerrar caja</button>
       </div>
       <div class="status-msg" id="cierreStatus"></div>
     </section>
@@ -384,13 +436,14 @@
 
     let sb = null;
     let sesion = null;
-    let cajaActiva = "Caja #1";
+    let cajaActiva = null;
     let cajasEstado = cargarCajasEstado();
     let verTodasLasCajas = false;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let facturasCache = [];
 
     function getCaja(nombre = cajaActiva) {
+      if (!nombre) return crearCajaVacia();
       if (!cajasEstado[nombre]) cajasEstado[nombre] = crearCajaVacia();
       return cajasEstado[nombre];
     }
@@ -426,28 +479,17 @@
     }
 
     function actualizarEstadoCajaUI() {
+      if (!cajaActiva) return;
       const st = getCaja(cajaActiva);
       const badge = document.getElementById("registerStateBadge");
-      const openBtn = document.getElementById("openRegisterBtn");
-      const closeBtn = document.getElementById("closeRegisterBtn");
       const checkoutBtn = document.getElementById("checkoutBtn");
 
-      document.getElementById("cajaSelect").value = cajaActiva;
       document.getElementById("cierreCajaLabel").textContent = cajaActiva;
-
-      if (st.abierta) {
-        badge.textContent = `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)`;
-        badge.className = "badge-open";
-        openBtn.disabled = true;
-        closeBtn.disabled = false;
-        checkoutBtn.disabled = false;
-      } else {
-        badge.textContent = `Cerrada (${cajaActiva})`;
-        badge.className = "badge-closed";
-        openBtn.disabled = false;
-        closeBtn.disabled = true;
-        checkoutBtn.disabled = true;
-      }
+      badge.textContent = st.abierta
+        ? `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)`
+        : `Cerrada (${cajaActiva})`;
+      badge.className = st.abierta ? "badge-open" : "badge-closed";
+      checkoutBtn.disabled = !st.abierta;
 
       document.getElementById("toggleScopeBtn").textContent = verTodasLasCajas
         ? "Ver: Todas las cajas"
@@ -461,18 +503,9 @@
       }
     }
 
-    function cambiarCajaActiva(nuevaCaja) {
-      cajaActiva = nuevaCaja;
-      document.getElementById("cierrePanel").classList.add("hidden");
-      document.getElementById("posStatus").textContent = "";
-      actualizarEstadoCajaUI();
-      renderOrder();
-      renderPayments();
-      renderInvoicesTable();
-    }
-
     function mostrarLogin() {
       sesion = null;
+      cajaActiva = null;
       document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("ticketModal").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
@@ -483,20 +516,19 @@
       document.getElementById("loginStatus").textContent = "";
     }
 
-    function mostrarApertura(cajaObjetivo = cajaActiva) {
-      cajaActiva = cajaObjetivo;
-      const st = getCaja(cajaActiva);
+    function mostrarApertura(cajaSugerida = "Caja #1") {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
-      document.getElementById("openingUserInfo").textContent = `Turno de ${sesion.nombre}`;
-      document.getElementById("openingCajaSelect").value = cajaActiva;
-      document.getElementById("openingAmountInput").value = String(st.fondoInicial ?? 500);
+      document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre} (${sesion.rol})`;
+      document.getElementById("openingCajaSelect").value = cajaSugerida;
+      document.getElementById("openingAmountInput").value = String(getCaja(cajaSugerida).fondoInicial ?? 500);
       document.getElementById("openingStatus").textContent = "";
     }
 
-    function mostrarApp() {
+    function mostrarApp(cajaElegida) {
+      cajaActiva = cajaElegida;
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
@@ -520,15 +552,14 @@
       }
       document.getElementById("loginStatus").textContent = "";
       sesion = valid;
-      if (getCaja(cajaActiva).abierta) mostrarApp();
-      else mostrarApertura(cajaActiva);
+      const cajaAbiertaPrevia = ["Caja #1", "Caja #2"].find((k) => getCaja(k).abierta);
+      mostrarApertura(cajaAbiertaPrevia || "Caja #1");
     }
 
     document.getElementById("loginBtn").onclick = entrarLogin;
     document.getElementById("loginUser").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
     document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
 
-    document.getElementById("cajaSelect").onchange = (e) => cambiarCajaActiva(e.target.value);
     document.getElementById("openingCajaSelect").onchange = (e) => {
       const k = e.target.value;
       document.getElementById("openingAmountInput").value = String(getCaja(k).fondoInicial ?? 500);
@@ -539,48 +570,44 @@
       const caja = document.getElementById("openingCajaSelect").value;
       const fondo = parseFloat(document.getElementById("openingAmountInput").value);
       if (!Number.isFinite(fondo) || fondo < 0) {
-        status.textContent = "Ingresa un monto inicial válido.";
+        status.textContent = "Ingresa un monto de apertura válido.";
         return;
       }
-      cajaActiva = caja;
-      const st = getCaja(cajaActiva);
+      const st = getCaja(caja);
+      const yaEstabaAbierta = st.abierta;
       st.abierta = true;
       st.fondoInicial = Number(fondo.toFixed(2));
       guardarCajasEstado();
 
-      const aperturaRow = {
-        caja: cajaActiva,
-        cajero: sesion.nombre,
-        efectivo_cordobas: st.fondoInicial,
-        modo: "apertura",
-        observacion: "Apertura de caja",
-        fecha: new Date().toISOString()
-      };
-      if (sb) {
-        try {
-          const { error } = await sb.from("cierres_caja").insert(aperturaRow);
-          if (error) throw error;
-        } catch (_) {
+      if (!yaEstabaAbierta) {
+        const aperturaRow = {
+          caja,
+          cajero: sesion.nombre,
+          efectivo_cordobas: st.fondoInicial,
+          modo: "apertura",
+          observacion: "Apertura de caja",
+          fecha: new Date().toISOString()
+        };
+        if (sb) {
+          try {
+            const { error } = await sb.from("cierres_caja").insert(aperturaRow);
+            if (error) throw error;
+          } catch (_) {
+            const cierres = leerLocal(STORAGE_CIERRES);
+            cierres.push({ ...aperturaRow, _local: true });
+            guardarLocal(STORAGE_CIERRES, cierres);
+          }
+        } else {
           const cierres = leerLocal(STORAGE_CIERRES);
           cierres.push({ ...aperturaRow, _local: true });
           guardarLocal(STORAGE_CIERRES, cierres);
         }
-      } else {
-        const cierres = leerLocal(STORAGE_CIERRES);
-        cierres.push({ ...aperturaRow, _local: true });
-        guardarLocal(STORAGE_CIERRES, cierres);
       }
-      mostrarApp();
-    };
-
-    document.getElementById("openRegisterBtn").onclick = () => {
-      if (!sesion) { mostrarLogin(); return; }
-      if (!getCaja(cajaActiva).abierta) mostrarApertura(cajaActiva);
+      mostrarApp(caja);
     };
 
     document.getElementById("closeRegisterBtn").onclick = () => {
       if (!sesion) { mostrarLogin(); return; }
-      document.getElementById("openingView").classList.add("hidden");
       document.getElementById("cierreCajaLabel").textContent = cajaActiva;
       document.getElementById("cierrePanel").classList.remove("hidden");
       document.getElementById("cierreStatus").textContent = "";
@@ -616,10 +643,16 @@
         grid.innerHTML = `<div class="muted">Sin productos.</div>`;
         return;
       }
+      const catClass = cat.id === "fruta-con-crema" ? "cat-crema" : "cat-chile";
       cat.productos.forEach((prod) => {
         const card = document.createElement("div");
-        card.className = "prod-card";
-        card.innerHTML = `<div class="prod-title">${prod.nombre}</div><div class="muted">${cat.titulo}</div>`;
+        card.className = `prod-card ${catClass}`;
+        card.innerHTML = `
+          <div>
+            <span class="prod-badge">${cat.titulo}</span>
+            <div class="prod-title">${prod.nombre}</div>
+          </div>
+        `;
         const vars = document.createElement("div");
         vars.className = "variants";
         prod.variantes.forEach((v) => {
@@ -886,9 +919,13 @@
         .forEach((id) => { document.getElementById(id).value = ""; });
       st.abierta = false;
       guardarCajasEstado();
-      document.getElementById("cierrePanel").classList.add("hidden");
-      actualizarEstadoCajaUI();
-      status.textContent = enviado ? `Cierre de ${cajaActiva} enviado.` : `Cierre de ${cajaActiva} guardado en respaldo local.`;
+      const cajaCerrada = cajaActiva;
+      cajaActiva = null;
+      mostrarApertura(cajaCerrada);
+      document.getElementById("openingStatus").textContent = enviado
+        ? `Cierre de ${cajaCerrada} enviado.`
+        : `Cierre de ${cajaCerrada} guardado en respaldo local.`;
+      status.textContent = "";
     };
 
     document.getElementById("toggleScopeBtn").onclick = () => {
@@ -1019,7 +1056,7 @@
     sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
     sdkScript.onload = () => {
       inicializarSupabase();
-      if (sesion) {
+      if (sesion && cajaActiva) {
         actualizarEstadoCajaUI();
         loadInvoices();
         cargarCatalogoDesdeSupabase();
