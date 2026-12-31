@@ -92,7 +92,12 @@
     .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
     .badge-open { color: #4ade80; font-weight: 700; }
     .badge-closed { color: #ff6b6b; font-weight: 700; }
+    .badge-review { color: #fbbf24; font-weight: 700; }
     .tag-local { font-size: 0.78rem; color: #fbbf24; }
+    .banner-review {
+      background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a; border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
+    }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
     .modal-card { width: 100%; max-width: 440px; max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
     .ticket-box { background: #12151b; border: 1px dashed var(--border); border-radius: 10px; padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; white-space: pre-wrap; }
@@ -116,13 +121,13 @@
   </section>
 
   <section id="openingView" class="opening-box hidden">
-    <h2 style="margin:0;">Paso 1 · Open (Apertura de caja)</h2>
+    <h2 style="margin:0;">Paso 1 · Open (Apertura / Revisión de caja)</h2>
     <div class="muted" id="openingUserInfo"></div>
-    <label>Selecciona tu caja
+    <label>Caja asignada / a revisar
       <select id="openingCajaSelect"></select>
     </label>
     <div class="muted" id="openingCajaLockInfo"></div>
-    <label>Monto de apertura (C$)
+    <label id="openingAmountLabel">Monto de apertura (C$)
       <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
     </label>
     <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura y abrir POS</button>
@@ -133,6 +138,10 @@
   </section>
 
   <div class="wrap hidden" id="appView">
+    <div id="reviewBanner" class="banner-review hidden">
+      <strong>Modo revisión de rutina (solo lectura):</strong> estás inspeccionando el avance de esta caja como administrador. No se modifican ventas, pedidos ni turnos del vendedor.
+    </div>
+
     <header class="topbar">
       <div>
         <h1>Frutamix#1 — Punto de venta</h1>
@@ -238,7 +247,7 @@
       </div>
 
       <div id="adminPersonalBox">
-        <h3 style="margin:0 0 8px;">Agregar nuevo personal (anexa una caja automáticamente)</h3>
+        <h3 style="margin:0 0 8px;">Agregar nuevo personal (asigna una caja fija automáticamente)</h3>
         <div class="blind-grid">
           <label>Nombre <input id="newStaffName" type="text" placeholder="Ej. Carlos" /></label>
           <label>Contraseña / PIN <input id="newStaffPass" type="text" placeholder="Ej. 3344" /></label>
@@ -421,6 +430,7 @@
     const guardarCajasEstado = () => localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
 
     let sb = null, sesion = null, adminAutorizado = null, cajaActiva = null;
+    let modoRevision = false;
     let destinoAdmin = "reportes";
     let personal = cargarPersonal();
     let cajasEstado = cargarCajasEstado(), verTodasLasCajas = false;
@@ -477,6 +487,16 @@
       }
     }
 
+    async function eliminarTrabajadorEnNube(usuarioKey) {
+      if (!sb || !usuarioKey) return false;
+      try {
+        const { error } = await sb.from("personal").delete().eq("usuario_key", norm(usuarioKey));
+        return !error;
+      } catch (_) {
+        return false;
+      }
+    }
+
     function resolverClaveCaja(nombre) {
       const target = normCaja(nombre);
       return Object.keys(cajasEstado).find((k) => normCaja(k) === target) || nombre;
@@ -502,19 +522,31 @@
     }
 
     function sincronizarSelectoresCaja(preferida = null) {
-      const cajas = getListaCajas();
+      const cajasTodas = getListaCajas();
       const selOpen = document.getElementById("openingCajaSelect");
-      const prevOpen = preferida || selOpen.value;
-      selOpen.innerHTML = cajas.map((c) => {
+      const esAdmin = sesion?.rol === "admin";
+      const cajasPermitidas = esAdmin
+        ? cajasTodas
+        : cajasTodas.filter((c) => normCaja(c) === normCaja(sesion?.caja || "Caja #1"));
+
+      const listaFinal = cajasPermitidas.length ? cajasPermitidas : [sesion?.caja || "Caja #1"];
+      const prevOpen = preferida || sesion?.caja || selOpen.value;
+
+      selOpen.innerHTML = listaFinal.map((c) => {
         const st = getCaja(c);
-        const tag = st.abierta ? ` (Activa: ${st.ocupadaPor || "otro usuario"})` : "";
+        const esPropia = normCaja(c) === normCaja(sesion?.caja || "");
+        const tag = st.abierta
+          ? ` (Activa por ${st.ocupadaPor || "otro"}${esAdmin && !esPropia ? " · Solo revisión" : ""})`
+          : (esPropia ? " (Tu caja)" : "");
         return `<option value="${c}">${c}${tag}</option>`;
       }).join("");
-      if (cajas.includes(prevOpen)) selOpen.value = prevOpen;
+
+      if (listaFinal.includes(prevOpen)) selOpen.value = prevOpen;
+      selOpen.disabled = !esAdmin;
 
       const selRep = document.getElementById("filtroCajaReportes");
       const prevRep = selRep.value;
-      selRep.innerHTML = `<option value="">Todas las cajas</option>` + cajas.map((c) => `<option value="${c}">${c}</option>`).join("");
+      selRep.innerHTML = `<option value="">Todas las cajas</option>` + cajasTodas.map((c) => `<option value="${c}">${c}</option>`).join("");
       if ([...selRep.options].some((o) => o.value === prevRep)) selRep.value = prevRep;
 
       actualizarEstadoAperturaCaja();
@@ -629,22 +661,28 @@
 
     function renderStaffTable() {
       const body = document.getElementById("staffBody");
-      body.innerHTML = personal.map((p, idx) => `
-        <tr>
-          <td>${p.nombre}</td>
-          <td>${p.key}</td>
-          <td>${p.pass}</td>
-          <td>${p.caja || `Caja #${idx + 1}`}</td>
-          <td>
-            <select onchange="cambiarRolPersonal(${idx}, this.value)">
-              <option value="cajero" ${p.rol === "cajero" ? "selected" : ""}>Cajero</option>
-              <option value="admin" ${p.rol === "admin" ? "selected" : ""}>Admin</option>
-            </select>
-          </td>
-          <td>${p.activo !== false ? '<span class="badge-open">Activo</span>' : '<span class="badge-closed">Inactivo</span>'}</td>
-          <td><button type="button" class="btn-secondary" onclick="toggleEstadoPersonal(${idx})">${p.activo !== false ? "Desactivar" : "Activar"}</button></td>
-        </tr>
-      `).join("");
+      body.innerHTML = personal.map((p, idx) => {
+        const esBaseAdmin = ["oscar", "maria"].includes(norm(p.key || p.nombre));
+        return `
+          <tr>
+            <td>${p.nombre}</td>
+            <td>${p.key}</td>
+            <td>${p.pass}</td>
+            <td>${p.caja || `Caja #${idx + 1}`}</td>
+            <td>
+              <select onchange="cambiarRolPersonal(${idx}, this.value)">
+                <option value="cajero" ${p.rol === "cajero" ? "selected" : ""}>Cajero</option>
+                <option value="admin" ${p.rol === "admin" ? "selected" : ""}>Admin</option>
+              </select>
+            </td>
+            <td>${p.activo !== false ? '<span class="badge-open">Activo</span>' : '<span class="badge-closed">Inactivo</span>'}</td>
+            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" onclick="toggleEstadoPersonal(${idx})">${p.activo !== false ? "Desactivar" : "Activar"}</button>
+              <button type="button" class="btn-red" onclick="eliminarPersonal(${idx})" ${esBaseAdmin ? "disabled title='Admin base'" : ""}>Eliminar</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     window.cambiarRolPersonal = async (idx, rol) => {
@@ -664,6 +702,23 @@
       guardarLocal(STORAGE_PERSONAL, personal);
       await guardarTrabajadorEnNube(personal[idx]);
       renderStaffTable();
+    };
+
+    window.eliminarPersonal = async (idx) => {
+      const persona = personal[idx];
+      if (!persona) return;
+      if (["oscar", "maria"].includes(norm(persona.key || persona.nombre))) return;
+      if (!confirm(`¿Eliminar a ${persona.nombre} (${persona.caja})?`)) return;
+
+      const okNube = await eliminarTrabajadorEnNube(persona.key || persona.nombre);
+      personal.splice(idx, 1);
+      guardarLocal(STORAGE_PERSONAL, personal);
+      document.getElementById("adminPersonalMsg").textContent = okNube
+        ? `${persona.nombre} eliminado de Supabase y del dispositivo.`
+        : `${persona.nombre} eliminado localmente (revisa permisos DELETE en Supabase).`;
+      sincronizarSelectoresCaja();
+      renderStaffTable();
+      renderSalesReport();
     };
 
     document.getElementById("addStaffBtn").onclick = async () => {
@@ -688,7 +743,7 @@
       document.getElementById("newStaffName").value = "";
       document.getElementById("newStaffPass").value = "";
       msg.textContent = ok
-        ? `${nombre} agregado como ${rol} (${nuevaCaja}) y sincronizado en Supabase.`
+        ? `${nombre} agregado como ${rol} con caja fija ${nuevaCaja} y sincronizado en Supabase.`
         : `${nombre} agregado localmente (${nuevaCaja}). Pendiente de conexión con Supabase.`;
       sincronizarSelectoresCaja();
       renderStaffTable();
@@ -792,19 +847,34 @@
     window.imprimirReporteIdx = (idx) => { const lista = leerLocal(STORAGE_REPORTES_Z); if (lista[idx]) imprimirReporteZ(lista[idx]); };
     document.getElementById("filtroCajaReportes").onchange = renderReportesZ;
 
+    function aplicarBloqueoRevisionUI() {
+      document.getElementById("reviewBanner").classList.toggle("hidden", !modoRevision);
+      document.getElementById("closeRegisterBtn").disabled = modoRevision;
+      document.getElementById("addPayBtn").disabled = modoRevision;
+      document.getElementById("clearOrderBtn").disabled = modoRevision;
+      document.getElementById("syncLocalBtn").disabled = modoRevision;
+      document.querySelectorAll("#productsGrid button").forEach((b) => { b.disabled = modoRevision; });
+    }
+
     function actualizarEstadoCajaUI() {
       if (!cajaActiva) return;
       const st = getCaja(cajaActiva);
       const badge = document.getElementById("registerStateBadge");
       document.getElementById("cierreCajaLabel").textContent = cajaActiva;
-      badge.textContent = st.abierta ? `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)` : `Cerrada (${cajaActiva})`;
-      badge.className = st.abierta ? "badge-open" : "badge-closed";
-      document.getElementById("checkoutBtn").disabled = !st.abierta;
+      if (modoRevision) {
+        badge.textContent = `Revisión (${cajaActiva} · Turno de ${st.ocupadaPor || "vendedor"})`;
+        badge.className = "badge-review";
+      } else {
+        badge.textContent = st.abierta ? `Abierta (${cajaActiva} · ${Number(st.fondoInicial).toFixed(2)} C$)` : `Cerrada (${cajaActiva})`;
+        badge.className = st.abierta ? "badge-open" : "badge-closed";
+      }
+      document.getElementById("checkoutBtn").disabled = modoRevision || !st.abierta;
       document.getElementById("toggleScopeBtn").textContent = verTodasLasCajas ? "Ver: Todas las cajas" : `Ver: ${cajaActiva}`;
       if (sesion) {
         const pendientes = leerLocal(STORAGE_FACTURAS).filter((f) => f._local).length;
-        document.getElementById("sessionInfo").textContent = `Usuario: ${sesion.nombre} (${sesion.rol}) · ${sb ? "Supabase conectado" : "Respaldo local activo"}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
+        document.getElementById("sessionInfo").textContent = `Usuario: ${sesion.nombre} (${sesion.rol}) · Caja fija: ${sesion.caja} · ${sb ? "Supabase conectado" : "Respaldo local activo"}${pendientes ? ` · ${pendientes} pendiente(s)` : ""}`;
       }
+      aplicarBloqueoRevisionUI();
     }
 
     function actualizarEstadoAperturaCaja() {
@@ -813,26 +883,33 @@
       const lockInfo = document.getElementById("openingCajaLockInfo");
       const status = document.getElementById("openingStatus");
       const btn = document.getElementById("confirmOpeningBtn");
+      const amtWrap = document.getElementById("openingAmountLabel");
       status.textContent = "";
 
       const dueno = cajaOcupadaPorOtro(caja, sesion);
       if (dueno) {
         if (sesion?.rol === "admin") {
-          lockInfo.innerHTML = `<span class="tag-local">${caja} está activa por ${dueno}. Acceso permitido solo por rol admin.</span>`;
+          lockInfo.innerHTML = `<span class="badge-review">Revisión de rutina: ${caja} está activa por ${dueno}. Entrarás en modo solo lectura sin alterar sus avances.</span>`;
+          btn.textContent = "Entrar en modo revisión (solo lectura)";
           btn.disabled = false;
+          amtWrap.classList.add("hidden");
         } else {
-          lockInfo.innerHTML = `<span class="badge-closed">Bloqueada: ${caja} ya está activa por ${dueno}. Solo un admin puede entrar.</span>`;
+          lockInfo.innerHTML = `<span class="badge-closed">Bloqueada: ${caja} ya está activa por ${dueno}.</span>`;
+          btn.textContent = "Caja ocupada";
           btn.disabled = true;
+          amtWrap.classList.add("hidden");
         }
       } else {
-        lockInfo.textContent = st.abierta ? `Caja activa por ti (${sesion?.nombre}).` : "Caja disponible.";
+        amtWrap.classList.remove("hidden");
+        btn.textContent = "Confirmar apertura y abrir POS";
+        lockInfo.textContent = st.abierta ? `Caja activa por ti (${sesion?.nombre}).` : `Caja asignada a ${sesion?.nombre}: disponible para abrir.`;
         btn.disabled = false;
       }
     }
     document.getElementById("openingCajaSelect").onchange = actualizarEstadoAperturaCaja;
 
     function mostrarLogin() {
-      sesion = null; adminAutorizado = null; cajaActiva = null; ultimoReporteZ = null;
+      sesion = null; adminAutorizado = null; cajaActiva = null; ultimoReporteZ = null; modoRevision = false;
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("ticketModal").classList.add("hidden");
@@ -841,24 +918,25 @@
       document.getElementById("loginUser").value = ""; document.getElementById("loginPass").value = "";
     }
 
-    function mostrarApertura(cajaSugerida = "Caja #1", mensajeBloqueo = "") {
+    function mostrarApertura(cajaSugerida = null, mensajeBloqueo = "") {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
-      document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre} (${sesion.rol})`;
-      sincronizarSelectoresCaja(cajaSugerida);
+      document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre} (${sesion.rol}) · Caja asignada: ${sesion.caja}`;
+      sincronizarSelectoresCaja(cajaSugerida || sesion.caja || "Caja #1");
       const elegida = document.getElementById("openingCajaSelect").value;
       document.getElementById("openingAmountInput").value = String(getCaja(elegida).fondoInicial ?? 500);
       if (mensajeBloqueo) document.getElementById("openingStatus").textContent = mensajeBloqueo;
     }
 
-    function mostrarApp(cajaElegida) {
+    function mostrarApp(cajaElegida, esRevision = false) {
       const dueno = cajaOcupadaPorOtro(cajaElegida, sesion);
       if (dueno && sesion?.rol !== "admin") {
-        mostrarApertura(cajaElegida, `Acceso denegado: ${cajaElegida} ya está activa por ${dueno}.`);
+        mostrarApertura(sesion.caja, `Acceso denegado: ${cajaElegida} ya está activa por ${dueno}.`);
         return;
       }
       cajaActiva = resolverClaveCaja(cajaElegida);
+      modoRevision = Boolean(esRevision || (dueno && sesion?.rol === "admin"));
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
@@ -888,14 +966,24 @@
       const caja = document.getElementById("openingCajaSelect").value;
       const fondo = parseFloat(document.getElementById("openingAmountInput").value);
       const status = document.getElementById("openingStatus");
-      if (!Number.isFinite(fondo) || fondo < 0) return;
+
+      if (sesion.rol !== "admin" && normCaja(caja) !== normCaja(sesion.caja)) {
+        status.textContent = `Solo puedes operar tu caja asignada (${sesion.caja}).`;
+        return;
+      }
 
       const dueno = cajaOcupadaPorOtro(caja, sesion);
-      if (dueno && sesion.rol !== "admin") {
+      if (dueno && sesion.rol === "admin") {
+        mostrarApp(caja, true);
+        return;
+      }
+      if (dueno) {
         status.textContent = `Acceso denegado: ${caja} ya está activa por ${dueno}.`;
         actualizarEstadoAperturaCaja();
         return;
       }
+
+      if (!Number.isFinite(fondo) || fondo < 0) return;
 
       const st = getCaja(caja);
       const yaEstabaAbierta = Boolean(st.abierta && st.ocupadaPor);
@@ -907,7 +995,7 @@
       }
       st.zEmitido = false;
       guardarCajasEstado();
-      mostrarApp(caja);
+      mostrarApp(caja, false);
     };
 
     const getTasa = () => { const v = parseFloat(document.getElementById("tasaInput").value); return Number.isFinite(v) && v > 0 ? v : 36.8; };
@@ -933,7 +1021,9 @@
         const vars = document.createElement("div"); vars.className = "variants";
         prod.variantes.forEach((v) => {
           const b = document.createElement("button"); b.type = "button"; b.textContent = `${v.tamano[0]} · ${v.precio}`;
+          b.disabled = modoRevision;
           b.onclick = () => {
+            if (modoRevision) return;
             const st = getCaja(cajaActiva), key = `${cat.titulo}|${prod.nombre}|${v.tamano}`;
             const ex = st.pedido.find((i) => i.key === key);
             if (ex) ex.cantidad += 1; else st.pedido.push({ key, categoria: cat.titulo, nombre: prod.nombre, tamano: v.tamano, precio: v.precio, cantidad: 1 });
@@ -958,25 +1048,25 @@
     function renderOrder() {
       const st = getCaja(cajaActiva), list = document.getElementById("orderList");
       list.innerHTML = st.pedido.length
-        ? st.pedido.map((item, idx) => `<div class="order-item"><div><strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/><span class="muted">${item.cantidad} × ${item.precio.toFixed(2)} C$</span></div><div><strong>${(item.cantidad * item.precio).toFixed(2)} C$</strong> <button type="button" class="btn-secondary" onclick="removeItem(${idx})" style="padding:4px 8px;">✕</button></div></div>`).join("")
+        ? st.pedido.map((item, idx) => `<div class="order-item"><div><strong>${item.nombre}</strong> <span class="muted">(${item.tamano})</span><br/><span class="muted">${item.cantidad} × ${item.precio.toFixed(2)} C$</span></div><div><strong>${(item.cantidad * item.precio).toFixed(2)} C$</strong> <button type="button" class="btn-secondary" onclick="removeItem(${idx})" ${modoRevision ? "disabled" : ""} style="padding:4px 8px;">✕</button></div></div>`).join("")
         : `<div class="muted">Sin productos agregados.</div>`;
       updateTotals();
     }
-    window.removeItem = (idx) => { const st = getCaja(cajaActiva); st.pedido.splice(idx, 1); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderOrder(); renderPayments(); };
+    window.removeItem = (idx) => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pedido.splice(idx, 1); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderOrder(); renderPayments(); };
 
     function renderPayments() {
       const st = getCaja(cajaActiva), cont = document.getElementById("paymentsList"); cont.innerHTML = "";
       st.pagos.forEach((p, idx) => {
         const esTransf = p.metodo === "Transferencia", autoMonto = p.metodo === "Transferencia" || p.metodo === "Tarjeta";
         const wrap = document.createElement("div"); wrap.className = "pay-wrap";
-        wrap.innerHTML = `<div class="pay-row"><select onchange="updatePay(${idx},'metodo',this.value)"><option ${p.metodo==="Efectivo"?"selected":""}>Efectivo</option><option ${p.metodo==="Transferencia"?"selected":""}>Transferencia</option><option ${p.metodo==="Tarjeta"?"selected":""}>Tarjeta</option></select><select onchange="updatePay(${idx},'moneda',this.value)"><option value="C$" ${p.moneda==="C$"?"selected":""}>C$</option><option value="$" ${p.moneda==="$"?"selected":""}>$</option></select><input type="number" step="0.01" value="${p.monto}" ${autoMonto?"readonly":""} oninput="updatePay(${idx},'monto',this.value)" /><button type="button" class="btn-secondary" onclick="removePay(${idx})">✕</button></div>${esTransf?`<label style="margin:0;">Banco <select onchange="updatePay(${idx},'banco',this.value)">${BANCOS.map(b=>`<option value="${b}" ${p.banco===b?"selected":""}>${b}</option>`).join("")}</select></label>`:""}`;
+        wrap.innerHTML = `<div class="pay-row"><select ${modoRevision ? "disabled" : ""} onchange="updatePay(${idx},'metodo',this.value)"><option ${p.metodo==="Efectivo"?"selected":""}>Efectivo</option><option ${p.metodo==="Transferencia"?"selected":""}>Transferencia</option><option ${p.metodo==="Tarjeta"?"selected":""}>Tarjeta</option></select><select ${modoRevision ? "disabled" : ""} onchange="updatePay(${idx},'moneda',this.value)"><option value="C$" ${p.moneda==="C$"?"selected":""}>C$</option><option value="$" ${p.moneda==="$"?"selected":""}>$</option></select><input type="number" step="0.01" value="${p.monto}" ${(autoMonto || modoRevision)?"readonly":""} oninput="updatePay(${idx},'monto',this.value)" /><button type="button" class="btn-secondary" ${modoRevision ? "disabled" : ""} onclick="removePay(${idx})">✕</button></div>${esTransf?`<label style="margin:0;">Banco <select ${modoRevision ? "disabled" : ""} onchange="updatePay(${idx},'banco',this.value)">${BANCOS.map(b=>`<option value="${b}" ${p.banco===b?"selected":""}>${b}</option>`).join("")}</select></label>`:""}`;
         cont.appendChild(wrap);
       });
       updateTotals();
     }
-    window.updatePay = (i, f, v) => { const st = getCaja(cajaActiva); st.pagos[i][f] = v; autocompletarPagosElectronicos(st); guardarCajasEstado(); if (f==="metodo"||f==="moneda") renderPayments(); else updateTotals(); };
-    window.removePay = (i) => { const st = getCaja(cajaActiva); if (st.pagos.length>1) st.pagos.splice(i,1); else st.pagos[0]=crearPagoVacio(); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
-    document.getElementById("addPayBtn").onclick = () => { const st = getCaja(cajaActiva); if (st.pagos.length>=3) return; st.pagos.push(crearPagoVacio()); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
+    window.updatePay = (i, f, v) => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pagos[i][f] = v; autocompletarPagosElectronicos(st); guardarCajasEstado(); if (f==="metodo"||f==="moneda") renderPayments(); else updateTotals(); };
+    window.removePay = (i) => { if (modoRevision) return; const st = getCaja(cajaActiva); if (st.pagos.length>1) st.pagos.splice(i,1); else st.pagos[0]=crearPagoVacio(); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
+    document.getElementById("addPayBtn").onclick = () => { if (modoRevision) return; const st = getCaja(cajaActiva); if (st.pagos.length>=3) return; st.pagos.push(crearPagoVacio()); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
 
     function updateTotals() {
       const st = getCaja(cajaActiva), tasa = getTasa();
@@ -990,7 +1080,7 @@
       else { el.textContent = `Vuelto: ${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} C$`; el.className = "diff-ok"; }
     }
 
-    document.getElementById("clearOrderBtn").onclick = () => { const st = getCaja(cajaActiva); st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado(); renderOrder(); renderPayments(); };
+    document.getElementById("clearOrderBtn").onclick = () => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado(); renderOrder(); renderPayments(); };
 
     function abrirTicket(f) {
       const lineas = (f.detalle || []).map((i) => `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`).join("\n");
@@ -1002,6 +1092,7 @@
     document.getElementById("printTicketBtn").onclick = () => window.print();
 
     document.getElementById("checkoutBtn").onclick = async () => {
+      if (modoRevision) return;
       const status = document.getElementById("posStatus"), st = getCaja(cajaActiva);
       if (!st.abierta || !st.pedido.length) return;
       autocompletarPagosElectronicos(st);
@@ -1053,6 +1144,7 @@
     }
 
     document.getElementById("closeRegisterBtn").onclick = () => {
+      if (modoRevision) return;
       const st = getCaja(cajaActiva);
       document.getElementById("cierrePanel").classList.remove("hidden");
       if (st.zEmitido && !ultimoReporteZ) {
@@ -1066,6 +1158,7 @@
     document.getElementById("ocultarCierreBtn").onclick = () => document.getElementById("cierrePanel").classList.add("hidden");
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
+      if (modoRevision) return;
       const st = getCaja(cajaActiva); if (st.zEmitido) return;
       const tasa = getTasa();
       const declarado = {
@@ -1131,7 +1224,7 @@
     }
 
     document.getElementById("syncLocalBtn").onclick = async () => {
-      if (!sb) return;
+      if (modoRevision || !sb) return;
       const factLocal = leerLocal(STORAGE_FACTURAS).filter((f) => f._local);
       if (factLocal.length) {
         const rows = factLocal.map(({ id, _local, fecha, pagos_detalle, ...rest }) => rest);
