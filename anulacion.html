@@ -65,7 +65,7 @@
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Caja</th><th>Correlativo</th><th>Cajero</th>
+              <th>ID</th><th>Caja</th><th>Turno</th><th>Correlativo</th><th>Cajero</th>
               <th>Pago</th><th>Total C$</th><th>Estado</th><th>Acción</th>
             </tr>
           </thead>
@@ -91,6 +91,7 @@
     ];
 
     let AUTH_USERS = [...BASE_USERS];
+    let CAJAS_CATALOGO = [];
     let authSession = null;
 
     const setMsg = (t, err = false) => {
@@ -111,7 +112,11 @@
     };
 
     const extractCajaNum = (r) => {
-      if (r.caja_id != null) return String(r.caja_id);
+      if (r.caja_id != null) {
+        const match = CAJAS_CATALOGO.find((c) => Number(c.id) === Number(r.caja_id));
+        if (match?.numero_caja != null) return String(match.numero_caja);
+        return String(r.caja_id);
+      }
       const m = String(r.caja || '').match(/\d+/);
       return m ? m[0] : '';
     };
@@ -121,6 +126,9 @@
       const prevCaja = cajaSel.value;
       const cajas = new Set();
 
+      CAJAS_CATALOGO.forEach((c) => {
+        if (c.numero_caja != null) cajas.add(String(c.numero_caja));
+      });
       AUTH_USERS.forEach((u) => {
         const m = String(u.caja || '').match(/\d+/);
         if (m) cajas.add(m[0]);
@@ -152,7 +160,12 @@
       if ([...cashSel.options].some((o) => o.value === prevCash)) cashSel.value = prevCash;
     }
 
-    async function loadUsers() {
+    async function loadCatalogs() {
+      try {
+        const { data: cajasData } = await supabase.from('cajas').select('id, numero_caja, activa').order('numero_caja', { ascending: true });
+        if (Array.isArray(cajasData) && cajasData.length) CAJAS_CATALOGO = cajasData;
+      } catch (_) {}
+
       try {
         const { data, error } = await supabase
           .from('personal')
@@ -202,7 +215,7 @@
           .from('facturas')
           .select('*')
           .order('id', { ascending: false })
-          .limit(50);
+          .limit(200);
         if (!error && Array.isArray(data)) remoteRows = data;
       } catch (_) {}
 
@@ -231,7 +244,7 @@
 
       const body = document.getElementById('rowsBody');
       if (!combined.length) {
-        body.innerHTML = '<tr><td colspan="8" style="color:#aaa;">No hay facturas con ese filtro.</td></tr>';
+        body.innerHTML = '<tr><td colspan="9" style="color:#aaa;">No hay facturas con ese filtro.</td></tr>';
         return;
       }
 
@@ -241,6 +254,7 @@
         const cajero = r.usuario_login || r.cajero || '-';
         const pago = r.metodo_pago || r.pago || '-';
         const cNum = extractCajaNum(r) || '-';
+        const turno = r.turno_id ?? '-';
         const estado = r.estado || 'emitida';
         const btn = estado !== 'anulada'
           ? `<button type="button" class="warn" data-id="${encodeURIComponent(String(r.id))}" data-local="${r._local ? '1' : '0'}">Anular</button>`
@@ -249,6 +263,7 @@
         return `<tr>
           <td>${r.id} ${r._local ? '<span class="tag">(local)</span>' : ''}</td>
           <td>Caja #${cNum}</td>
+          <td>#${turno}</td>
           <td>${corr}</td>
           <td>${cajero}</td>
           <td>${pago}</td>
@@ -301,7 +316,7 @@
     }
 
     document.getElementById('btnLogin').onclick = async () => {
-      await loadUsers();
+      await loadCatalogs();
       const u = norm(document.getElementById('loginUser').value);
       const p = String(document.getElementById('loginPass').value || '').trim();
       const match = AUTH_USERS.find((x) => x.key === u && x.pin === p);
@@ -329,7 +344,7 @@
     };
 
     document.getElementById('btnSearch').onclick = searchInvoices;
-    loadUsers();
+    loadCatalogs();
   </script>
 </body>
 </html>
