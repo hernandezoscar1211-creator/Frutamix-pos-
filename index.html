@@ -247,7 +247,7 @@
       </div>
 
       <div id="adminPersonalBox">
-        <h3 style="margin:0 0 8px;">Agregar nuevo personal (asigna una caja fija automáticamente)</h3>
+        <h3 style="margin:0 0 8px;">Agregar nuevo personal (asigna la siguiente caja consecutiva libre)</h3>
         <div class="blind-grid">
           <label>Nombre <input id="newStaffName" type="text" placeholder="Ej. Carlos" /></label>
           <label>Contraseña / PIN <input id="newStaffPass" type="text" placeholder="Ej. 3344" /></label>
@@ -420,7 +420,7 @@
     }
 
     function cargarCajasEstado() {
-      const base = { "Caja #1": crearCajaVacia(), "Caja #2": crearCajaVacia() };
+      const base = {};
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_CAJAS) || "{}");
         for (const k of Object.keys(raw)) base[k] = { ...crearCajaVacia(), ...raw[k] };
@@ -436,6 +436,29 @@
     let cajasEstado = cargarCajasEstado(), verTodasLasCajas = false;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let facturasCache = [], ultimoReporteZ = null;
+
+    function obtenerSiguienteCajaConsecutiva() {
+      const usadas = new Set(
+        personal
+          .map((p) => parseInt(String(p.caja || "").replace(/\D+/g, ""), 10))
+          .filter((n) => Number.isFinite(n) && n > 0)
+      );
+      let num = 1;
+      while (usadas.has(num)) num += 1;
+      return `Caja #${num}`;
+    }
+
+    function limpiarCajasHuerfanas() {
+      const activas = new Set(personal.map((p) => normCaja(p.caja)).filter(Boolean));
+      let changed = false;
+      Object.keys(cajasEstado).forEach((k) => {
+        if (!activas.has(normCaja(k)) && !cajasEstado[k]?.abierta) {
+          delete cajasEstado[k];
+          changed = true;
+        }
+      });
+      if (changed) guardarCajasEstado();
+    }
 
     async function sincronizarPersonalDesdeNube() {
       if (!sb) return;
@@ -460,6 +483,7 @@
         personal.forEach((p) => {
           if (p.caja && !cajasEstado[p.caja]) cajasEstado[p.caja] = crearCajaVacia();
         });
+        limpiarCajasHuerfanas();
         guardarCajasEstado();
         sincronizarSelectoresCaja();
         renderStaffTable();
@@ -517,8 +541,15 @@
     }
 
     function getListaCajas() {
-      const nombres = new Set(["Caja #1", "Caja #2", ...Object.keys(cajasEstado), ...personal.map((p) => p.caja).filter(Boolean)]);
-      return [...nombres].sort((a, b) => (parseInt(a.replace(/\D+/g, ""), 10) || 0) - (parseInt(b.replace(/\D+/g, ""), 10) || 0));
+      const nombres = new Set([
+        ...personal.map((p) => p.caja).filter(Boolean),
+        ...Object.keys(cajasEstado).filter((k) =>
+          personal.some((p) => normCaja(p.caja) === normCaja(k)) || cajasEstado[k]?.abierta
+        )
+      ]);
+      return [...nombres].sort(
+        (a, b) => (parseInt(a.replace(/\D+/g, ""), 10) || 0) - (parseInt(b.replace(/\D+/g, ""), 10) || 0)
+      );
     }
 
     function sincronizarSelectoresCaja(preferida = null) {
@@ -708,14 +739,19 @@
       const persona = personal[idx];
       if (!persona) return;
       if (["oscar", "maria"].includes(norm(persona.key || persona.nombre))) return;
-      if (!confirm(`¿Eliminar a ${persona.nombre} (${persona.caja})?`)) return;
+      if (!confirm(`¿Eliminar a ${persona.nombre} y liberar ${persona.caja}?`)) return;
 
+      const cajaLiberada = persona.caja;
       const okNube = await eliminarTrabajadorEnNube(persona.key || persona.nombre);
+
       personal.splice(idx, 1);
       guardarLocal(STORAGE_PERSONAL, personal);
+      limpiarCajasHuerfanas();
+
       document.getElementById("adminPersonalMsg").textContent = okNube
-        ? `${persona.nombre} eliminado de Supabase y del dispositivo.`
-        : `${persona.nombre} eliminado localmente (revisa permisos DELETE en Supabase).`;
+        ? `${persona.nombre} eliminado y ${cajaLiberada} liberada.`
+        : `${persona.nombre} eliminado localmente y ${cajaLiberada} liberada.`;
+
       sincronizarSelectoresCaja();
       renderStaffTable();
       renderSalesReport();
@@ -732,8 +768,7 @@
         msg.textContent = "Ya existe un trabajador con ese usuario.";
         return;
       }
-      const maxNum = Math.max(2, ...getListaCajas().map((c) => parseInt(c.replace(/\D+/g, ""), 10) || 0));
-      const nuevaCaja = `Caja #${maxNum + 1}`;
+      const nuevaCaja = obtenerSiguienteCajaConsecutiva();
       cajasEstado[nuevaCaja] = crearCajaVacia();
       guardarCajasEstado();
       const nuevo = { key, nombre, pass, rol, caja: nuevaCaja, activo: true };
@@ -743,9 +778,9 @@
       document.getElementById("newStaffName").value = "";
       document.getElementById("newStaffPass").value = "";
       msg.textContent = ok
-        ? `${nombre} agregado como ${rol} con caja fija ${nuevaCaja} y sincronizado en Supabase.`
+        ? `${nombre} agregado como ${rol} con ${nuevaCaja} y sincronizado en Supabase.`
         : `${nombre} agregado localmente (${nuevaCaja}). Pendiente de conexión con Supabase.`;
-      sincronizarSelectoresCaja();
+      sincronizarSelectoresCaja(nuevaCaja);
       renderStaffTable();
       renderSalesReport();
     };
