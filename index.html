@@ -392,6 +392,7 @@
     const guardarLocal = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     const leerObjetoLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch (_) { return {}; } };
     const norm = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const normCaja = (v = "") => String(v).toLowerCase().replace(/[^a-z0-9]/g, "");
 
     function cargarPersonal() {
       const saved = leerLocal(STORAGE_PERSONAL);
@@ -419,6 +420,25 @@
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let facturasCache = [], ultimoReporteZ = null;
 
+    function resolverClaveCaja(nombre) {
+      const target = normCaja(nombre);
+      return Object.keys(cajasEstado).find((k) => normCaja(k) === target) || nombre;
+    }
+
+    const getCaja = (n = cajaActiva) => {
+      if (!n) return crearCajaVacia();
+      const key = resolverClaveCaja(n);
+      if (!cajasEstado[key]) cajasEstado[key] = crearCajaVacia();
+      return cajasEstado[key];
+    };
+
+    function cajaOcupadaPorOtro(cajaNombre, usuario) {
+      if (!cajaNombre || !usuario) return null;
+      const st = getCaja(cajaNombre);
+      if (!st?.abierta || !st?.ocupadaPor) return null;
+      return norm(st.ocupadaPor) !== norm(usuario.nombre) ? st.ocupadaPor : null;
+    }
+
     function getListaCajas() {
       const nombres = new Set(["Caja #1", "Caja #2", ...Object.keys(cajasEstado), ...personal.map((p) => p.caja).filter(Boolean)]);
       return [...nombres].sort((a, b) => (parseInt(a.replace(/\D+/g, ""), 10) || 0) - (parseInt(b.replace(/\D+/g, ""), 10) || 0));
@@ -442,8 +462,6 @@
 
       actualizarEstadoAperturaCaja();
     }
-
-    const getCaja = (n = cajaActiva) => (n ? (cajasEstado[n] || (cajasEstado[n] = crearCajaVacia())) : crearCajaVacia());
 
     function validarUsuario(u, p, soloAdmin = false) {
       const key = norm(u);
@@ -691,7 +709,7 @@
     function renderReportesZ() {
       const filtro = document.getElementById("filtroCajaReportes").value;
       const body = document.getElementById("reportesBody");
-      const lista = leerLocal(STORAGE_REPORTES_Z).filter((r) => !filtro || r.caja === filtro);
+      const lista = leerLocal(STORAGE_REPORTES_Z).filter((r) => !filtro || normCaja(r.caja) === normCaja(filtro));
       body.innerHTML = lista.length
         ? lista.map((r, i) => {
             const tot = totalesValidosZ(r);
@@ -725,12 +743,13 @@
       const btn = document.getElementById("confirmOpeningBtn");
       status.textContent = "";
 
-      if (st.abierta && st.ocupadaPor && norm(st.ocupadaPor) !== norm(sesion?.nombre)) {
+      const dueno = cajaOcupadaPorOtro(caja, sesion);
+      if (dueno) {
         if (sesion?.rol === "admin") {
-          lockInfo.innerHTML = `<span class="tag-local">Caja activa por ${st.ocupadaPor}. Acceso permitido por rol admin.</span>`;
+          lockInfo.innerHTML = `<span class="tag-local">${caja} está activa por ${dueno}. Acceso permitido solo por rol admin.</span>`;
           btn.disabled = false;
         } else {
-          lockInfo.innerHTML = `<span class="badge-closed">Caja activa por ${st.ocupadaPor}. Solo un administrador puede entrar.</span>`;
+          lockInfo.innerHTML = `<span class="badge-closed">Bloqueada: ${caja} ya está activa por ${dueno}. Solo un admin puede entrar.</span>`;
           btn.disabled = true;
         }
       } else {
@@ -750,7 +769,7 @@
       document.getElementById("loginUser").value = ""; document.getElementById("loginPass").value = "";
     }
 
-    function mostrarApertura(cajaSugerida = "Caja #1") {
+    function mostrarApertura(cajaSugerida = "Caja #1", mensajeBloqueo = "") {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("openingView").classList.remove("hidden");
@@ -758,10 +777,16 @@
       sincronizarSelectoresCaja(cajaSugerida);
       const elegida = document.getElementById("openingCajaSelect").value;
       document.getElementById("openingAmountInput").value = String(getCaja(elegida).fondoInicial ?? 500);
+      if (mensajeBloqueo) document.getElementById("openingStatus").textContent = mensajeBloqueo;
     }
 
     function mostrarApp(cajaElegida) {
-      cajaActiva = cajaElegida;
+      const dueno = cajaOcupadaPorOtro(cajaElegida, sesion);
+      if (dueno && sesion?.rol !== "admin") {
+        mostrarApertura(cajaElegida, `Acceso denegado: ${cajaElegida} ya está activa por ${dueno}.`);
+        return;
+      }
+      cajaActiva = resolverClaveCaja(cajaElegida);
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
@@ -792,17 +817,22 @@
       const status = document.getElementById("openingStatus");
       if (!Number.isFinite(fondo) || fondo < 0) return;
 
-      const st = getCaja(caja);
-      if (st.abierta && st.ocupadaPor && norm(st.ocupadaPor) !== norm(sesion.nombre) && sesion.rol !== "admin") {
-        status.textContent = `No puedes entrar: ${caja} ya está activa por ${st.ocupadaPor}.`;
+      const dueno = cajaOcupadaPorOtro(caja, sesion);
+      if (dueno && sesion.rol !== "admin") {
+        status.textContent = `Acceso denegado: ${caja} ya está activa por ${dueno}.`;
+        actualizarEstadoAperturaCaja();
         return;
       }
 
+      const st = getCaja(caja);
+      const yaEstabaAbierta = Boolean(st.abierta && st.ocupadaPor);
       st.abierta = true;
-      st.ocupadaPor = st.ocupadaPor && sesion.rol === "admin" && norm(st.ocupadaPor) !== norm(sesion.nombre) ? st.ocupadaPor : sesion.nombre;
+      if (!yaEstabaAbierta) {
+        st.ocupadaPor = sesion.nombre;
+        st.fondoInicial = Number(fondo.toFixed(2));
+        if (!st.aperturaAt) st.aperturaAt = new Date().toISOString();
+      }
       st.zEmitido = false;
-      st.fondoInicial = Number(fondo.toFixed(2));
-      if (!st.aperturaAt) st.aperturaAt = new Date().toISOString();
       guardarCajasEstado();
       mostrarApp(caja);
     };
@@ -928,7 +958,7 @@
 
     function calcularSistemaTurno(cajaNombre, aperturaIso, tasa) {
       const desdeMs = aperturaIso ? new Date(aperturaIso).getTime() : 0;
-      const movs = facturasCache.filter((f) => (f.caja || "Caja #1") === cajaNombre && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs);
+      const movs = facturasCache.filter((f) => normCaja(f.caja || "Caja #1") === normCaja(cajaNombre) && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs);
       let factC = 0, factD = 0, transfTotal = 0; const bancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
       const filasMov = movs.map((f) => {
         const estado = f.estado ?? "emitida", esAnulada = estado === "anulada", total = esAnulada ? 0 : Number(f.total || 0);
@@ -985,8 +1015,8 @@
       cierresPrevios[cajaActiva] = fecha;
       localStorage.setItem(STORAGE_CIERRE_CAJA, JSON.stringify(cierresPrevios));
 
-      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => (f.caja || "Caja #1") !== cajaActiva));
-      facturasCache = facturasCache.filter((f) => (f.caja || "Caja #1") !== cajaActiva);
+      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => normCaja(f.caja || "Caja #1") !== normCaja(cajaActiva)));
+      facturasCache = facturasCache.filter((f) => normCaja(f.caja || "Caja #1") !== normCaja(cajaActiva));
       renderInvoicesTable();
       st.abierta = false; st.ocupadaPor = null; st.zEmitido = true; st.aperturaAt = null; guardarCajasEstado(); actualizarEstadoCajaUI();
 
@@ -1009,7 +1039,7 @@
 
     function renderInvoicesTable() {
       const body = document.getElementById("invoicesBody");
-      const filas = verTodasLasCajas ? facturasCache : facturasCache.filter((f) => (f.caja || "Caja #1") === cajaActiva);
+      const filas = verTodasLasCajas ? facturasCache : facturasCache.filter((f) => normCaja(f.caja || "Caja #1") === normCaja(cajaActiva));
       body.innerHTML = filas.length
         ? filas.map((f) => `<tr><td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td><td>${f.caja ?? "-"}</td><td>${f.cajero ?? "-"}</td><td>${f.pago ?? "-"}</td><td>${Number(f.total || 0).toFixed(2)}</td><td>${Number(f.vuelto || 0).toFixed(2)}</td><td>${f.estado ?? "emitida"}</td><td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td></tr>`).join("")
         : `<tr><td colspan="8" class="muted">Sin facturas.</td></tr>`;
