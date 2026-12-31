@@ -365,6 +365,7 @@
   <script>
     const SUPABASE_URL = "https://eqgvfjnlethbtneifgpk.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_YEBtwKNy7DrIH14wg3vdqQ_uSrqSe2G";
+    const SUCURSAL_ID = 2;
     const STORAGE_FACTURAS = "frutamix_facturas_local_v1";
     const STORAGE_CIERRE_CAJA = "frutamix_cierre_caja_v1";
     const STORAGE_CAJAS = "frutamix_cajas_estado_v1";
@@ -403,7 +404,7 @@
     };
 
     const crearPagoVacio = () => ({ metodo: "Efectivo", moneda: "C$", banco: "BAC", monto: "" });
-    const crearCajaVacia = () => ({ abierta: false, ocupadaPor: null, fondoInicial: 500, aperturaAt: null, zEmitido: false, pedido: [], pagos: [crearPagoVacio()] });
+    const crearCajaVacia = () => ({ abierta: false, ocupadaPor: null, fondoInicial: 500, aperturaAt: null, zEmitido: false, turnoId: null, cajaId: null, pedido: [], pagos: [crearPagoVacio()] });
     const leerLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (_) { return []; } };
     const guardarLocal = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     const leerObjetoLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch (_) { return {}; } };
@@ -436,6 +437,84 @@
     let cajasEstado = cargarCajasEstado(), verTodasLasCajas = false;
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let facturasCache = [], ultimoReporteZ = null;
+
+    function getUsuarioIdNumerico(usuario) {
+      const k = norm(usuario?.key || usuario?.nombre || "");
+      if (k === "oscar") return 2;
+      if (k === "maria") return 3;
+      let hash = 100;
+      for (let i = 0; i < k.length; i++) hash = (hash * 31 + k.charCodeAt(i)) % 900000;
+      return hash || 100;
+    }
+
+    async function resolverCajaId(cajaNombre) {
+      const num = parseInt(String(cajaNombre || "").replace(/\D+/g, ""), 10) || 1;
+      if (!sb) return { cajaId: num, numeroCaja: num };
+      try {
+        const { data, error } = await sb
+          .from("cajas")
+          .select("id, numero_caja")
+          .eq("numero_caja", num)
+          .limit(1)
+          .maybeSingle();
+        if (!error && data?.id) return { cajaId: data.id, numeroCaja: data.numero_caja };
+      } catch (_) {}
+      return { cajaId: num, numeroCaja: num };
+    }
+
+    async function asegurarTurnoAbiertoEnNube(cajaNombre, fondoInicial, usuario) {
+      const { cajaId } = await resolverCajaId(cajaNombre);
+      const st = getCaja(cajaNombre);
+      st.cajaId = cajaId;
+      if (!sb) {
+        guardarCajasEstado();
+        return st.turnoId || null;
+      }
+      try {
+        const { data: existente } = await sb
+          .from("turnos_caja")
+          .select("id")
+          .eq("caja_id", cajaId)
+          .eq("estado", "abierto")
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (existente?.id) {
+          st.turnoId = existente.id;
+          guardarCajasEstado();
+          return existente.id;
+        }
+
+        const { data: creado, error } = await sb
+          .from("turnos_caja")
+          .insert({
+            sucursal_id: SUCURSAL_ID,
+            caja_id: cajaId,
+            usuario_id: getUsuarioIdNumerico(usuario),
+            apertura_cordobas: Number(fondoInicial || 0),
+            apertura_dolares: 0,
+            estado: "abierto"
+          })
+          .select("id")
+          .single();
+
+        if (!error && creado?.id) {
+          st.turnoId = creado.id;
+          guardarCajasEstado();
+          return creado.id;
+        }
+      } catch (_) {}
+      guardarCajasEstado();
+      return st.turnoId || null;
+    }
+
+    async function cerrarTurnoEnNube(turnoId) {
+      if (!sb || !turnoId) return;
+      try {
+        await sb.from("turnos_caja").update({ estado: "cerrado" }).eq("id", turnoId);
+      } catch (_) {}
+    }
 
     function obtenerSiguienteCajaConsecutiva() {
       const usadas = new Set(
@@ -804,19 +883,20 @@
       const desdeMs = Date.now() - dias * 24 * 60 * 60 * 1000;
 
       const todasFacturas = [...leerLocal(STORAGE_FACTURAS), ...facturasCache].filter((f, i, arr) => {
-        const idKey = `${f.correlativo || f.id || i}-${f.fecha || f.created_at || ""}`;
-        return arr.findIndex((x) => `${x.correlativo || x.id || i}-${x.fecha || x.created_at || ""}` === idKey) === i;
+        const idKey = `${f.numero_correlativo || f.correlativo || f.id || i}-${f.fecha || f.created_at || ""}`;
+        return arr.findIndex((x) => `${x.numero_correlativo || x.correlativo || x.id || i}-${x.fecha || x.created_at || ""}` === idKey) === i;
       });
 
       const validas = todasFacturas.filter((f) => {
         if ((f.estado || "emitida") === "anulada") return false;
         const ms = new Date(f.fecha || f.created_at || Date.now()).getTime();
         if (ms < desdeMs) return false;
-        if (selectedStaff && norm(f.cajero) !== selectedStaff) return false;
+        const cajero = f.cajero || f.usuario_login || "";
+        if (selectedStaff && norm(cajero) !== selectedStaff) return false;
         return true;
       });
 
-      const totalGeneral = validas.reduce((a, f) => a + Number(f.total || 0), 0);
+      const totalGeneral = validas.reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
       const etiquetaPeriodo = periodo === "diario" ? "Diario (24h)" : periodo === "semanal" ? "Semanal (7 días)" : "Mensual (30 días)";
 
       document.getElementById("salesSummaryCards").innerHTML = `
@@ -827,8 +907,8 @@
 
       const listaStaff = selectedStaff ? personal.filter((p) => norm(p.nombre) === selectedStaff) : personal;
       document.getElementById("salesByStaffBody").innerHTML = listaStaff.map((p) => {
-        const rows = validas.filter((f) => norm(f.cajero) === norm(p.nombre));
-        const suma = rows.reduce((a, f) => a + Number(f.total || 0), 0);
+        const rows = validas.filter((f) => norm(f.cajero || f.usuario_login || "") === norm(p.nombre));
+        const suma = rows.reduce((a, f) => a + Number(f.total_cordobas ?? f.total ?? 0), 0);
         return `<tr><td>${p.nombre}</td><td>${p.rol}</td><td>${rows.length}</td><td>${suma.toFixed(2)} C$</td></tr>`;
       }).join("") || `<tr><td colspan="4" class="muted">Sin registros.</td></tr>`;
     }
@@ -997,7 +1077,7 @@
     document.getElementById("logoutBtn").onclick = mostrarLogin;
     document.getElementById("openingLogoutBtn").onclick = mostrarLogin;
 
-    document.getElementById("confirmOpeningBtn").onclick = () => {
+    document.getElementById("confirmOpeningBtn").onclick = async () => {
       const caja = document.getElementById("openingCajaSelect").value;
       const fondo = parseFloat(document.getElementById("openingAmountInput").value);
       const status = document.getElementById("openingStatus");
@@ -1030,6 +1110,7 @@
       }
       st.zEmitido = false;
       guardarCajasEstado();
+      await asegurarTurnoAbiertoEnNube(caja, st.fondoInicial, sesion);
       mostrarApp(caja, false);
     };
 
@@ -1119,10 +1200,10 @@
 
     function abrirTicket(f) {
       const lineas = (f.detalle || []).map((i) => `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`).join("\n");
-      document.getElementById("ticketContent").textContent = ["FRUTAMIX#1", `Factura: ${f.correlativo || f.id}`, `Fecha: ${new Date(f.fecha || Date.now()).toLocaleString("es-NI")}`, `Caja: ${f.caja} · Cajero: ${f.cajero}`, "----------------------------------------", lineas, "----------------------------------------", `Pago: ${f.pago}`, `Total: ${Number(f.total || 0).toFixed(2)} C$`, `Vuelto: ${Number(f.vuelto || 0).toFixed(2)} C$`].join("\n");
+      document.getElementById("ticketContent").textContent = ["FRUTAMIX#1", `Factura: ${f.numero_correlativo || f.correlativo || f.id}`, `Fecha: ${new Date(f.fecha || f.created_at || Date.now()).toLocaleString("es-NI")}`, `Caja: ${f.caja || `Caja #${f.caja_id || "-"}`} · Cajero: ${f.cajero || "-"}`, "----------------------------------------", lineas, "----------------------------------------", `Pago: ${f.pago || "-"}`, `Total: ${Number(f.total_cordobas ?? f.total ?? 0).toFixed(2)} C$`, `Vuelto: ${Number(f.cambio_cordobas ?? f.vuelto ?? 0).toFixed(2)} C$`].join("\n");
       document.getElementById("ticketModal").classList.remove("hidden");
     }
-    window.verTicket = (id) => { const f = facturasCache.find((x) => String(x.id) === String(id) || String(x.correlativo) === String(id)); if (f) abrirTicket(f); };
+    window.verTicket = (id) => { const f = facturasCache.find((x) => String(x.id) === String(id) || String(x.correlativo || x.numero_correlativo) === String(id)); if (f) abrirTicket(f); };
     document.getElementById("closeTicketModalBtn").onclick = () => document.getElementById("ticketModal").classList.add("hidden");
     document.getElementById("printTicketBtn").onclick = () => window.print();
 
@@ -1135,18 +1216,56 @@
       const cubiertoC = st.pagos.reduce((a, p) => a + ((parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1)), 0);
       if (cubiertoC < totalC - 0.009) { status.textContent = "Monto insuficiente."; return; }
       const pagosActivos = st.pagos.filter((p) => (parseFloat(p.monto) || 0) > 0).map((p) => ({ metodo: p.metodo, moneda: p.moneda, banco: p.metodo === "Transferencia" ? (p.banco || "BAC") : null, monto: Number((parseFloat(p.monto) || 0).toFixed(2)) }));
+      const { cajaId } = await resolverCajaId(cajaActiva);
+      const turnoId = st.turnoId || await asegurarTurnoAbiertoEnNube(cajaActiva, st.fondoInicial, sesion);
+      const pagoTexto = pagosActivos.map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo).join(", ") || "Efectivo";
+      const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
+      const vuelto = Math.max(0, Number((cubiertoC - totalC).toFixed(2)));
+
       const factura = {
-        id: `LOC-${Date.now()}`, correlativo: `FM1-${Math.floor(1000 + Math.random() * 9000)}`,
-        caja: cajaActiva, cajero: sesion.nombre,
-        pago: pagosActivos.map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo).join(", ") || "Efectivo",
-        pagos_detalle: pagosActivos, total: Number(totalC.toFixed(2)), vuelto: Math.max(0, Number((cubiertoC - totalC).toFixed(2))),
-        estado: "emitida", detalle: JSON.parse(JSON.stringify(st.pedido)), fecha: new Date().toISOString(), _local: true
+        id: `LOC-${Date.now()}`,
+        correlativo,
+        numero_correlativo: correlativo,
+        turno_id: turnoId || 1,
+        sucursal_id: SUCURSAL_ID,
+        caja_id: cajaId,
+        cajero_id: getUsuarioIdNumerico(sesion),
+        caja: cajaActiva,
+        cajero: sesion.nombre,
+        pago: pagoTexto,
+        pagos_detalle: pagosActivos,
+        total: Number(totalC.toFixed(2)),
+        total_cordobas: Number(totalC.toFixed(2)),
+        vuelto,
+        cambio_cordobas: vuelto,
+        estado: "emitida",
+        detalle: JSON.parse(JSON.stringify(st.pedido)),
+        fecha: new Date().toISOString(),
+        _local: true
       };
+
       let nube = false;
       if (sb) {
         try {
-          const { error } = await sb.from("facturas").insert({ correlativo: factura.correlativo, caja: factura.caja, cajero: factura.cajero, pago: factura.pago, total: factura.total, vuelto: factura.vuelto, estado: factura.estado, detalle: factura.detalle });
+          const { error } = await sb.from("facturas").insert({
+            turno_id: factura.turno_id,
+            sucursal_id: factura.sucursal_id,
+            caja_id: factura.caja_id,
+            cajero_id: factura.cajero_id,
+            numero_correlativo: factura.numero_correlativo,
+            correlativo: factura.correlativo,
+            caja: factura.caja,
+            cajero: factura.cajero,
+            pago: factura.pago,
+            total: factura.total,
+            total_cordobas: factura.total_cordobas,
+            vuelto: factura.vuelto,
+            cambio_cordobas: factura.cambio_cordobas,
+            estado: factura.estado,
+            detalle: factura.detalle
+          });
           if (!error) nube = true;
+          else status.textContent = `Respaldo local: ${error.message}`;
         } catch (_) {}
       }
       if (!nube) { const loc = leerLocal(STORAGE_FACTURAS); loc.unshift(factura); guardarLocal(STORAGE_FACTURAS, loc); }
@@ -1157,10 +1276,10 @@
 
     function calcularSistemaTurno(cajaNombre, aperturaIso, tasa) {
       const desdeMs = aperturaIso ? new Date(aperturaIso).getTime() : 0;
-      const movs = facturasCache.filter((f) => normCaja(f.caja || "Caja #1") === normCaja(cajaNombre) && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs);
+      const movs = facturasCache.filter((f) => normCaja(f.caja || `Caja #${f.caja_id || 1}`) === normCaja(cajaNombre) && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs);
       let factC = 0, factD = 0, transfTotal = 0; const bancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
       const filasMov = movs.map((f) => {
-        const estado = f.estado ?? "emitida", esAnulada = estado === "anulada", total = esAnulada ? 0 : Number(f.total || 0);
+        const estado = f.estado ?? "emitida", esAnulada = estado === "anulada", total = esAnulada ? 0 : Number(f.total_cordobas ?? f.total ?? 0);
         let rowD = 0, rowT = 0; const rowBancos = [];
         if (!esAnulada) {
           factC += total;
@@ -1173,7 +1292,7 @@
           }
           factD += rowD; transfTotal += rowT;
         }
-        return { correlativo: f.correlativo ?? f.id, cajero: f.cajero ?? "-", totalC: total, totalD: rowD, transfC: rowT, bancos: esAnulada ? "ANULADA" : (rowBancos.join(", ") || "-"), estado };
+        return { correlativo: f.numero_correlativo ?? f.correlativo ?? f.id, cajero: f.cajero ?? "-", totalC: total, totalD: rowD, transfC: rowT, bancos: esAnulada ? "ANULADA" : (rowBancos.join(", ") || "-"), estado };
       });
       return { factC, factD, transfTotal, bancos, filasMov };
     }
@@ -1210,16 +1329,17 @@
         try {
           await sb.from("cierres_caja").insert({ caja: cajaActiva, cajero: sesion.nombre, tasa_cambio: tasa, efectivo_cordobas: declarado.efC, efectivo_dolares: declarado.efD, transferencias_cordobas: totalDeclTransf, observacion: document.getElementById("cierreNota").value.trim() || null, modo: "z_ciego" });
         } catch (_) {}
+        await cerrarTurnoEnNube(st.turnoId);
       }
 
       const cierresPrevios = leerObjetoLocal(STORAGE_CIERRE_CAJA);
       cierresPrevios[cajaActiva] = fecha;
       localStorage.setItem(STORAGE_CIERRE_CAJA, JSON.stringify(cierresPrevios));
 
-      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => normCaja(f.caja || "Caja #1") !== normCaja(cajaActiva)));
-      facturasCache = facturasCache.filter((f) => normCaja(f.caja || "Caja #1") !== normCaja(cajaActiva));
+      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => normCaja(f.caja || `Caja #${f.caja_id || 1}`) !== normCaja(cajaActiva)));
+      facturasCache = facturasCache.filter((f) => normCaja(f.caja || `Caja #${f.caja_id || 1}`) !== normCaja(cajaActiva));
       renderInvoicesTable();
-      st.abierta = false; st.ocupadaPor = null; st.zEmitido = true; st.aperturaAt = null; guardarCajasEstado(); actualizarEstadoCajaUI();
+      st.abierta = false; st.ocupadaPor = null; st.zEmitido = true; st.aperturaAt = null; st.turnoId = null; guardarCajasEstado(); actualizarEstadoCajaUI();
 
       const difC = formatoDiferenciaZ(sistema.factC, declarado.efC, "C$");
       const difD = formatoDiferenciaZ(sistema.factD, declarado.efD, "$");
@@ -1240,9 +1360,9 @@
 
     function renderInvoicesTable() {
       const body = document.getElementById("invoicesBody");
-      const filas = verTodasLasCajas ? facturasCache : facturasCache.filter((f) => normCaja(f.caja || "Caja #1") === normCaja(cajaActiva));
+      const filas = verTodasLasCajas ? facturasCache : facturasCache.filter((f) => normCaja(f.caja || `Caja #${f.caja_id || 1}`) === normCaja(cajaActiva));
       body.innerHTML = filas.length
-        ? filas.map((f) => `<tr><td>${f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td><td>${f.caja ?? "-"}</td><td>${f.cajero ?? "-"}</td><td>${f.pago ?? "-"}</td><td>${Number(f.total || 0).toFixed(2)}</td><td>${Number(f.vuelto || 0).toFixed(2)}</td><td>${f.estado ?? "emitida"}</td><td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td></tr>`).join("")
+        ? filas.map((f) => `<tr><td>${f.numero_correlativo ?? f.correlativo ?? f.id} ${f._local ? `<span class="tag-local">(local)</span>` : ""}</td><td>${f.caja ?? `Caja #${f.caja_id ?? "-"}`}</td><td>${f.cajero ?? "-"}</td><td>${f.pago ?? "-"}</td><td>${Number(f.total_cordobas ?? f.total ?? 0).toFixed(2)}</td><td>${Number(f.cambio_cordobas ?? f.vuelto ?? 0).toFixed(2)}</td><td>${f.estado ?? "emitida"}</td><td><button type="button" class="btn-secondary" onclick="verTicket('${f.id ?? f.correlativo}')">Ver</button></td></tr>`).join("")
         : `<tr><td colspan="8" class="muted">Sin facturas.</td></tr>`;
     }
 
@@ -1250,7 +1370,7 @@
       const locales = leerLocal(STORAGE_FACTURAS); let remotas = [];
       if (sb) {
         try {
-          const { data, error } = await sb.from("facturas").select("id, correlativo, caja, cajero, pago, total, vuelto, estado, detalle, created_at").order("id", { ascending: false }).limit(50);
+          const { data, error } = await sb.from("facturas").select("*").order("id", { ascending: false }).limit(200);
           if (!error && Array.isArray(data)) remotas = data;
         } catch (_) {}
       }
@@ -1262,7 +1382,16 @@
       if (modoRevision || !sb) return;
       const factLocal = leerLocal(STORAGE_FACTURAS).filter((f) => f._local);
       if (factLocal.length) {
-        const rows = factLocal.map(({ id, _local, fecha, pagos_detalle, ...rest }) => rest);
+        const rows = factLocal.map(({ id, _local, fecha, pagos_detalle, ...rest }) => ({
+          ...rest,
+          turno_id: rest.turno_id || 1,
+          sucursal_id: rest.sucursal_id || SUCURSAL_ID,
+          caja_id: rest.caja_id || (parseInt(String(rest.caja || "").replace(/\D+/g, ""), 10) || 1),
+          cajero_id: rest.cajero_id || 2,
+          numero_correlativo: rest.numero_correlativo || rest.correlativo,
+          total_cordobas: rest.total_cordobas ?? rest.total ?? 0,
+          cambio_cordobas: rest.cambio_cordobas ?? rest.vuelto ?? 0
+        }));
         const { error } = await sb.from("facturas").insert(rows);
         if (!error) { guardarLocal(STORAGE_FACTURAS, []); await loadInvoices(); }
       }
