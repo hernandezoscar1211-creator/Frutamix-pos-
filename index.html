@@ -205,10 +205,12 @@
         <div class="muted" id="zHeaderInfo"></div>
         <div id="zCardsGrid" class="z-grid"></div>
         <h3 style="margin:14px 0 6px;">Movimientos generados en el turno</h3>
-        <table>
-          <thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead>
-          <tbody id="zMovimientosBody"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead>
+            <tbody id="zMovimientosBody"></tbody>
+          </table>
+        </div>
         <div class="actions">
           <button type="button" class="btn-orange" id="descargarPdfZBtn">Guardar Reporte Z en PDF</button>
           <button type="button" class="btn-secondary" id="zIrReportesBtn">Ver Registro de reportes</button>
@@ -225,6 +227,7 @@
           <div id="adminAuthInfo" class="muted"></div>
         </div>
         <div class="controls">
+          <button type="button" class="btn-secondary" id="syncPersonalBtn">Sincronizar nube</button>
           <button type="button" class="btn-green" id="adminVolverPosBtn">Volver al POS</button>
         </div>
       </div>
@@ -261,7 +264,7 @@
       </div>
 
       <div id="adminVentasBox" class="hidden">
-        <div class="row" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px;">
+        <div class="controls" style="margin-bottom:10px;">
           <label>Período
             <select id="salesPeriodFilter">
               <option value="diario">Diario</option>
@@ -299,10 +302,12 @@
           <button type="button" class="btn-green" id="volverPosBtn">Volver al POS</button>
         </div>
       </div>
-      <table>
-        <thead><tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>PDF</th></tr></thead>
-        <tbody id="reportesBody"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>PDF</th></tr></thead>
+          <tbody id="reportesBody"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="panel" id="invoicesSection">
@@ -314,10 +319,12 @@
           <button type="button" class="btn-secondary" id="refreshInvoicesBtn">Actualizar</button>
         </div>
       </div>
-      <table>
-        <thead><tr><th>Correlativo</th><th>Caja</th><th>Cajero</th><th>Pago</th><th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Ticket</th></tr></thead>
-        <tbody id="invoicesBody"><tr><td colspan="8" class="muted">Cargando facturas...</td></tr></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Correlativo</th><th>Caja</th><th>Cajero</th><th>Pago</th><th>Total C$</th><th>Vuelto</th><th>Estado</th><th>Ticket</th></tr></thead>
+          <tbody id="invoicesBody"><tr><td colspan="8" class="muted">Cargando facturas...</td></tr></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
@@ -420,6 +427,56 @@
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id;
     let facturasCache = [], ultimoReporteZ = null;
 
+    async function sincronizarPersonalDesdeNube() {
+      if (!sb) return;
+      try {
+        const { data, error } = await sb
+          .from("personal")
+          .select("usuario_key, nombre, pin, rol, caja, activo")
+          .order("caja", { ascending: true });
+
+        if (error || !Array.isArray(data) || !data.length) return;
+
+        personal = data.map((row, idx) => ({
+          key: row.usuario_key,
+          nombre: row.nombre,
+          pass: String(row.pin),
+          rol: row.rol === "admin" ? "admin" : "cajero",
+          caja: row.caja || `Caja #${idx + 1}`,
+          activo: row.activo !== false
+        }));
+        guardarLocal(STORAGE_PERSONAL, personal);
+
+        personal.forEach((p) => {
+          if (p.caja && !cajasEstado[p.caja]) cajasEstado[p.caja] = crearCajaVacia();
+        });
+        guardarCajasEstado();
+        sincronizarSelectoresCaja();
+        renderStaffTable();
+        renderSalesReport();
+      } catch (_) {}
+    }
+
+    async function guardarTrabajadorEnNube(persona) {
+      if (!sb || !persona) return false;
+      try {
+        const { error } = await sb.from("personal").upsert(
+          {
+            usuario_key: norm(persona.key || persona.nombre),
+            nombre: persona.nombre,
+            pin: String(persona.pass),
+            rol: persona.rol === "admin" ? "admin" : "cajero",
+            caja: persona.caja,
+            activo: persona.activo !== false
+          },
+          { onConflict: "usuario_key" }
+        );
+        return !error;
+      } catch (_) {
+        return false;
+      }
+    }
+
     function resolverClaveCaja(nombre) {
       const target = normCaja(nombre);
       return Object.keys(cajasEstado).find((k) => normCaja(k) === target) || nombre;
@@ -508,7 +565,7 @@
       renderReportesZ();
     }
 
-    function abrirVistaAdmin() {
+    async function abrirVistaAdmin() {
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("openingView").classList.add("hidden");
       document.getElementById("reportesSection").classList.add("hidden");
@@ -518,6 +575,7 @@
       document.getElementById("invoicesSection").classList.add("hidden");
       document.getElementById("adminSection").classList.remove("hidden");
       document.getElementById("adminAuthInfo").textContent = `Administrador: ${adminAutorizado.nombre}`;
+      await sincronizarPersonalDesdeNube();
       renderStaffTable();
       renderSalesReport();
     }
@@ -547,6 +605,12 @@
     document.getElementById("openAdminBtn").onclick = () => solicitarAccesoAdmin("admin");
     document.getElementById("volverPosBtn").onclick = volverAlPos;
     document.getElementById("adminVolverPosBtn").onclick = volverAlPos;
+    document.getElementById("syncPersonalBtn").onclick = async () => {
+      const msg = document.getElementById("adminPersonalMsg");
+      msg.textContent = "Sincronizando con Supabase...";
+      await sincronizarPersonalDesdeNube();
+      msg.textContent = "Lista de personal actualizada desde Supabase.";
+    };
 
     document.getElementById("tabPersonalBtn").onclick = () => {
       document.getElementById("tabPersonalBtn").classList.add("active");
@@ -583,22 +647,26 @@
       `).join("");
     }
 
-    window.cambiarRolPersonal = (idx, rol) => {
+    window.cambiarRolPersonal = async (idx, rol) => {
       if (!personal[idx]) return;
       personal[idx].rol = rol === "admin" ? "admin" : "cajero";
       guardarLocal(STORAGE_PERSONAL, personal);
-      document.getElementById("adminPersonalMsg").textContent = `Rol de ${personal[idx].nombre} actualizado a ${personal[idx].rol}.`;
+      const ok = await guardarTrabajadorEnNube(personal[idx]);
+      document.getElementById("adminPersonalMsg").textContent = ok
+        ? `Rol de ${personal[idx].nombre} actualizado a ${personal[idx].rol} en la nube.`
+        : `Rol actualizado localmente (sin conexión a Supabase).`;
       renderSalesReport();
     };
 
-    window.toggleEstadoPersonal = (idx) => {
+    window.toggleEstadoPersonal = async (idx) => {
       if (!personal[idx]) return;
       personal[idx].activo = personal[idx].activo === false ? true : false;
       guardarLocal(STORAGE_PERSONAL, personal);
+      await guardarTrabajadorEnNube(personal[idx]);
       renderStaffTable();
     };
 
-    document.getElementById("addStaffBtn").onclick = () => {
+    document.getElementById("addStaffBtn").onclick = async () => {
       const nombre = document.getElementById("newStaffName").value.trim();
       const pass = document.getElementById("newStaffPass").value.trim();
       const rol = document.getElementById("newStaffRole").value === "admin" ? "admin" : "cajero";
@@ -613,11 +681,15 @@
       const nuevaCaja = `Caja #${maxNum + 1}`;
       cajasEstado[nuevaCaja] = crearCajaVacia();
       guardarCajasEstado();
-      personal.push({ key, nombre, pass, rol, caja: nuevaCaja, activo: true });
+      const nuevo = { key, nombre, pass, rol, caja: nuevaCaja, activo: true };
+      personal.push(nuevo);
       guardarLocal(STORAGE_PERSONAL, personal);
+      const ok = await guardarTrabajadorEnNube(nuevo);
       document.getElementById("newStaffName").value = "";
       document.getElementById("newStaffPass").value = "";
-      msg.textContent = `${nombre} agregado como ${rol} y se anexó ${nuevaCaja}.`;
+      msg.textContent = ok
+        ? `${nombre} agregado como ${rol} (${nuevaCaja}) y sincronizado en Supabase.`
+        : `${nombre} agregado localmente (${nuevaCaja}). Pendiente de conexión con Supabase.`;
       sincronizarSelectoresCaja();
       renderStaffTable();
       renderSalesReport();
@@ -798,7 +870,8 @@
       renderTabs(); renderProducts(); renderOrder(); renderPayments(); loadInvoices();
     }
 
-    function entrarLogin() {
+    async function entrarLogin() {
+      await sincronizarPersonalDesdeNube();
       const valid = validarUsuario(document.getElementById("loginUser").value, document.getElementById("loginPass").value, false);
       if (!valid) { document.getElementById("loginStatus").textContent = "Credenciales inválidas."; return; }
       sesion = valid;
@@ -1069,7 +1142,12 @@
 
     const sdkScript = document.createElement("script");
     sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-    sdkScript.onload = () => { if (window.supabase?.createClient) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); };
+    sdkScript.onload = async () => {
+      if (window.supabase?.createClient) {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        await sincronizarPersonalDesdeNube();
+      }
+    };
     document.body.appendChild(sdkScript);
 
     mostrarLogin();
