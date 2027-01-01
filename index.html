@@ -237,6 +237,7 @@
         </div>
         <div class="controls">
           <button type="button" class="btn-secondary" id="syncPersonalBtn">Sincronizar nube</button>
+          <button type="button" class="btn-secondary" id="lockAdminBtn">Bloquear admin</button>
           <button type="button" class="btn-green" id="adminVolverPosBtn">Volver al POS</button>
         </div>
       </div>
@@ -244,6 +245,7 @@
       <div class="tabs" style="margin-bottom:12px;">
         <button type="button" class="tab active" id="tabPersonalBtn">Personal y roles</button>
         <button type="button" class="tab" id="tabVentasBtn">Registro de ventas</button>
+        <button type="button" class="tab" id="tabAnulacionBtn">Anulación de facturas</button>
       </div>
 
       <div id="adminPersonalBox">
@@ -296,6 +298,28 @@
           </table>
         </div>
       </div>
+
+      <div id="adminAnulacionBox" class="hidden">
+        <div class="controls" style="margin-bottom:10px;">
+          <label>Caja
+            <select id="annulCajaFilter"><option value="">Todas</option></select>
+          </label>
+          <label>Cajero
+            <select id="annulCashierFilter"><option value="">Todos</option></select>
+          </label>
+          <input id="annulSearchCorr" type="text" placeholder="Buscar correlativo (ej. FM1-6060)" style="min-width:210px;" />
+          <button type="button" class="btn-green" id="annulSearchBtn">Buscar</button>
+        </div>
+        <div class="status-msg" id="annulStatusMsg"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Caja</th><th>Turno</th><th>Correlativo</th><th>Cajero</th><th>Pago</th><th>Total C$</th><th>Estado</th><th>Acción</th></tr>
+            </thead>
+            <tbody id="annulRowsBody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <section class="panel hidden" id="reportesSection">
@@ -340,7 +364,7 @@
   <div class="modal-backdrop hidden" id="adminAuthModal">
     <div class="modal-card">
       <h2 style="margin:0 0 6px;">Acceso de administrador</h2>
-      <div class="muted" style="margin-bottom:10px;">Solo usuario con rol admin y su contraseña.</div>
+      <div class="muted" style="margin-bottom:10px;">Ingresa usuario y contraseña de un administrador.</div>
       <label>Usuario <input id="adminUserInput" type="text" autocomplete="off" /></label>
       <label style="margin-top:8px;">Contraseña <input id="adminPassInput" type="password" autocomplete="off" /></label>
       <div class="actions">
@@ -424,7 +448,7 @@
     const guardarCajasEstado = () => localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
 
     let sb = null, sesion = null, adminAutorizado = null, cajaActiva = null;
-    let modoRevision = false, destinoAdmin = "reportes", verTodasLasCajas = false;
+    let modoRevision = false, destinoAdmin = "personal", verTodasLasCajas = false;
     let personal = cargarPersonal(), cajasEstado = cargarCajasEstado(), cajasCloud = [];
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id, facturasCache = [], reportesCache = [], ultimoReporteZ = null;
 
@@ -458,7 +482,6 @@
         if (!cRes.error && Array.isArray(cRes.data)) cajasCloud = cRes.data;
 
         if (!tRes.error && Array.isArray(tRes.data)) {
-          // Limpia marcas viejas de abierta en caché y aplica turnos reales de Supabase
           Object.keys(cajasEstado).forEach((k) => { cajasEstado[k].abierta = false; cajasEstado[k].ocupadaPor = null; cajasEstado[k].turnoId = null; });
           for (const t of tRes.data) {
             const cRow = cajasCloud.find((c) => Number(c.id) === Number(t.caja_id));
@@ -559,13 +582,25 @@
       return { texto: `+${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} ${moneda}`, clase: "z-ok", colorPrint: "#15803d" };
     }
 
+    // Siempre exige usuario y contraseña de administrador al entrar a Administración o Reportes
     function solicitarAccesoAdmin(destino) {
       destinoAdmin = destino;
-      if (adminAutorizado?.rol === "admin") return destino === "admin" ? abrirVistaAdmin() : abrirVistaReportes();
-      document.getElementById("adminUserInput").value = sesion?.rol === "admin" ? sesion.nombre : "";
+      document.getElementById("adminUserInput").value = "";
       document.getElementById("adminPassInput").value = "";
       document.getElementById("adminAuthErr").textContent = "";
       document.getElementById("adminAuthModal").classList.remove("hidden");
+    }
+
+    function activarTabAdmin(tab) {
+      document.getElementById("tabPersonalBtn").classList.toggle("active", tab === "personal");
+      document.getElementById("tabVentasBtn").classList.toggle("active", tab === "ventas");
+      document.getElementById("adminPersonalBox").classList.toggle("hidden", tab !== "personal");
+      document.getElementById("adminVentasBox").classList.toggle("hidden", tab !== "ventas");
+      document.getElementById("adminAnulacionBox").classList.toggle("hidden", tab !== "anulacion");
+      document.getElementById("tabAnulacionBtn").classList.toggle("active", tab === "anulacion");
+      if (tab === "personal") renderStaffTable();
+      if (tab === "ventas") renderSalesReport();
+      if (tab === "anulacion") renderAnulacionPanel();
     }
 
     async function abrirVistaReportes() {
@@ -578,41 +613,167 @@
       sincronizarSelectoresCaja(); renderReportesZ();
     }
 
-    async function abrirVistaAdmin() {
+    async function abrirVistaAdmin(tabInicial = "personal") {
       await cargarTodoNube();
       document.getElementById("loginView").classList.add("hidden"); document.getElementById("openingView").classList.add("hidden");
       document.getElementById("reportesSection").classList.add("hidden"); document.getElementById("appView").classList.remove("hidden");
       document.getElementById("posSection").classList.add("hidden"); document.getElementById("cierrePanel").classList.add("hidden");
       document.getElementById("invoicesSection").classList.add("hidden"); document.getElementById("adminSection").classList.remove("hidden");
       document.getElementById("adminAuthInfo").textContent = `Administrador: ${adminAutorizado.nombre}`;
-      renderStaffTable(); renderSalesReport();
+      activarTabAdmin(tabInicial);
     }
 
     function volverAlPos() {
+      adminAutorizado = null;
       document.getElementById("reportesSection").classList.add("hidden"); document.getElementById("adminSection").classList.add("hidden");
       if (!cajaActiva) return mostrarApertura(sesion?.caja || "Caja #1");
       document.getElementById("posSection").classList.remove("hidden"); document.getElementById("invoicesSection").classList.remove("hidden");
       actualizarEstadoCajaUI();
     }
 
-    document.getElementById("confirmAdminBtn").onclick = () => {
+    document.getElementById("confirmAdminBtn").onclick = async () => {
+      await cargarTodoNube();
       const valid = validarUsuario(document.getElementById("adminUserInput").value, document.getElementById("adminPassInput").value, true);
-      if (!valid) { document.getElementById("adminAuthErr").textContent = "Acceso denegado."; return; }
-      adminAutorizado = valid; document.getElementById("adminAuthModal").classList.add("hidden");
-      destinoAdmin === "admin" ? abrirVistaAdmin() : abrirVistaReportes();
+      if (!valid) { document.getElementById("adminAuthErr").textContent = "Acceso denegado. Solo usuario y contraseña de admin."; return; }
+      adminAutorizado = valid;
+      document.getElementById("adminAuthModal").classList.add("hidden");
+      if (destinoAdmin === "reportes") abrirVistaReportes();
+      else abrirVistaAdmin(destinoAdmin === "anulacion" ? "anulacion" : "personal");
     };
     document.getElementById("cancelAdminBtn").onclick = () => document.getElementById("adminAuthModal").classList.add("hidden");
     document.getElementById("openingReportesBtn").onclick = () => solicitarAccesoAdmin("reportes");
     document.getElementById("openReportesBtn").onclick = () => solicitarAccesoAdmin("reportes");
     document.getElementById("zIrReportesBtn").onclick = () => solicitarAccesoAdmin("reportes");
-    document.getElementById("openingAdminBtn").onclick = () => solicitarAccesoAdmin("admin");
-    document.getElementById("openAdminBtn").onclick = () => solicitarAccesoAdmin("admin");
+    document.getElementById("openingAdminBtn").onclick = () => solicitarAccesoAdmin("personal");
+    document.getElementById("openAdminBtn").onclick = () => solicitarAccesoAdmin("personal");
     document.getElementById("volverPosBtn").onclick = volverAlPos;
     document.getElementById("adminVolverPosBtn").onclick = volverAlPos;
-    document.getElementById("syncPersonalBtn").onclick = async () => { await cargarTodoNube(); renderStaffTable(); renderSalesReport(); document.getElementById("adminPersonalMsg").textContent = "Sincronizado con Supabase."; };
+    document.getElementById("lockAdminBtn").onclick = volverAlPos;
+    document.getElementById("syncPersonalBtn").onclick = async () => {
+      await cargarTodoNube();
+      const activa = !document.getElementById("adminAnulacionBox").classList.contains("hidden") ? "anulacion" : (!document.getElementById("adminVentasBox").classList.contains("hidden") ? "ventas" : "personal");
+      activarTabAdmin(activa);
+      document.getElementById("adminPersonalMsg").textContent = "Sincronizado con Supabase.";
+    };
 
-    document.getElementById("tabPersonalBtn").onclick = () => { document.getElementById("tabPersonalBtn").classList.add("active"); document.getElementById("tabVentasBtn").classList.remove("active"); document.getElementById("adminPersonalBox").classList.remove("hidden"); document.getElementById("adminVentasBox").classList.add("hidden"); renderStaffTable(); };
-    document.getElementById("tabVentasBtn").onclick = () => { document.getElementById("tabVentasBtn").classList.add("active"); document.getElementById("tabPersonalBtn").classList.remove("active"); document.getElementById("adminVentasBox").classList.remove("hidden"); document.getElementById("adminPersonalBox").classList.add("hidden"); renderSalesReport(); };
+    document.getElementById("tabPersonalBtn").onclick = () => activarTabAdmin("personal");
+    document.getElementById("tabVentasBtn").onclick = () => activarTabAdmin("ventas");
+    document.getElementById("tabAnulacionBtn").onclick = () => activarTabAdmin("anulacion");
+
+    // Panel de Anulación integrado
+    function extractCajaNumFactura(r) {
+      if (r.caja_id != null) {
+        const c = cajasCloud.find((x) => Number(x.id) === Number(r.caja_id));
+        if (c?.numero_caja != null) return String(c.numero_caja);
+        return String(r.caja_id);
+      }
+      const m = String(r.caja || "").match(/\d+/);
+      return m ? m[0] : "";
+    }
+
+    function rebuildAnulacionFilters() {
+      const cajaSel = document.getElementById("annulCajaFilter");
+      const prevCaja = cajaSel.value;
+      const cajasNums = new Set([
+        ...cajasCloud.map((c) => String(c.numero_caja)),
+        ...personal.map((p) => String(p.caja || "").match(/\d+/)?.[0]).filter(Boolean),
+        ...facturasCache.map((f) => extractCajaNumFactura(f)).filter(Boolean)
+      ]);
+      const orden = [...cajasNums].sort((a, b) => Number(a) - Number(b));
+      cajaSel.innerHTML = `<option value="">Todas</option>` + orden.map((n) => `<option value="${n}">Caja #${n}</option>`).join("");
+      if ([...cajaSel.options].some((o) => o.value === prevCaja)) cajaSel.value = prevCaja;
+
+      const cashSel = document.getElementById("annulCashierFilter");
+      const prevCash = cashSel.value;
+      const cajeros = new Map();
+      personal.forEach((p) => { if (p.nombre) cajeros.set(norm(p.nombre), p.nombre); });
+      facturasCache.forEach((f) => { const n = String(f.cajero || f.usuario_login || "").trim(); if (n && !cajeros.has(norm(n))) cajeros.set(norm(n), n); });
+      cashSel.innerHTML = `<option value="">Todos</option>` + [...cajeros.values()].map((n) => `<option value="${n}">${n}</option>`).join("");
+      if ([...cashSel.options].some((o) => o.value === prevCash)) cashSel.value = prevCash;
+    }
+
+    function renderAnulacionPanel() {
+      if (!adminAutorizado || adminAutorizado.rol !== "admin") return solicitarAccesoAdmin("anulacion");
+      rebuildAnulacionFilters();
+      const cajaF = document.getElementById("annulCajaFilter").value;
+      const cashF = norm(document.getElementById("annulCashierFilter").value);
+      const corrF = norm(document.getElementById("annulSearchCorr").value);
+
+      const filas = facturasCache.filter((r) => {
+        const cNum = extractCajaNumFactura(r);
+        const cajero = norm(r.cajero || r.usuario_login || "");
+        const corr = norm(r.numero_correlativo || r.correlativo || r.id || "");
+        if (cajaF && cNum !== cajaF) return false;
+        if (cashF && !cajero.includes(cashF)) return false;
+        if (corrF && !corr.includes(corrF)) return false;
+        return true;
+      });
+
+      const body = document.getElementById("annulRowsBody");
+      if (!filas.length) {
+        body.innerHTML = `<tr><td colspan="9" class="muted">No hay facturas con ese filtro.</td></tr>`;
+        return;
+      }
+
+      body.innerHTML = filas.map((r) => {
+        const totalC = Number(r.total_cordobas ?? r.total ?? 0).toFixed(2);
+        const corr = r.numero_correlativo || r.correlativo || "-";
+        const cajero = r.cajero || r.usuario_login || "-";
+        const pago = r.pago || r.metodo_pago || "-";
+        const cNum = extractCajaNumFactura(r) || "-";
+        const turno = r.turno_id ?? "-";
+        const estado = r.estado || "emitida";
+        const accion = estado !== "anulada"
+          ? `<button type="button" class="btn-orange" onclick="anularFacturaAdmin('${encodeURIComponent(String(r.id))}', ${r._local ? "true" : "false"})">Anular</button>`
+          : `<span class="muted">Anulada</span>`;
+        return `<tr><td>${r.id} ${r._local ? '<span class="tag-local">(local)</span>' : ""}</td><td>Caja #${cNum}</td><td>#${turno}</td><td>${corr}</td><td>${cajero}</td><td>${pago}</td><td>${totalC}</td><td>${estado}</td><td>${accion}</td></tr>`;
+      }).join("");
+    }
+
+    window.anularFacturaAdmin = async (encodedId, isLocal) => {
+      if (!adminAutorizado || adminAutorizado.rol !== "admin") return solicitarAccesoAdmin("anulacion");
+      const facturaId = decodeURIComponent(encodedId);
+      const motivo = prompt("Motivo de anulación:", "Error de digitación del cajero");
+      if (!motivo) return;
+      const msg = document.getElementById("annulStatusMsg");
+
+      if (isLocal || String(facturaId).startsWith("LOC-")) {
+        const rows = leerLocal(STORAGE_FACTURAS).map((f) =>
+          String(f.id) === String(facturaId) ? { ...f, estado: "anulada", anulada_por: adminAutorizado.nombre, motivo_anulacion: motivo.trim() } : f
+        );
+        guardarLocal(STORAGE_FACTURAS, rows);
+        facturasCache = facturasCache.map((f) => String(f.id) === String(facturaId) ? { ...f, estado: "anulada" } : f);
+        msg.textContent = `Factura ${facturaId} anulada en respaldo local por ${adminAutorizado.nombre}.`;
+        renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport();
+        return;
+      }
+
+      const numId = Number(facturaId);
+      if (sb) {
+        const { error: rpcErr } = await sb.rpc("anular_factura", {
+          p_factura_id: numId,
+          p_codigo_vendedor: String(getUsuarioIdNumerico(adminAutorizado)),
+          p_pin: String(adminAutorizado.pass),
+          p_motivo: `${motivo.trim()} (Autorizado por ${adminAutorizado.nombre})`
+        });
+        if (rpcErr) {
+          const { error: updErr } = await sb.from("facturas").update({
+            estado: "anulada",
+            motivo_anulacion: motivo.trim(),
+            anulada_por: adminAutorizado.nombre
+          }).eq("id", numId);
+          if (updErr) { msg.textContent = `No se pudo anular: ${updErr.message}`; return; }
+        }
+      }
+
+      msg.textContent = `Factura #${facturaId} anulada por ${adminAutorizado.nombre}.`;
+      await cargarTodoNube();
+      renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport();
+    };
+
+    document.getElementById("annulSearchBtn").onclick = async () => { await cargarTodoNube(); renderAnulacionPanel(); };
+    document.getElementById("annulCajaFilter").onchange = renderAnulacionPanel;
+    document.getElementById("annulCashierFilter").onchange = renderAnulacionPanel;
 
     function renderStaffTable() {
       document.getElementById("staffBody").innerHTML = personal.map((p, idx) => {
@@ -731,7 +892,7 @@
       await cargarTodoNube();
       const valid = validarUsuario(document.getElementById("loginUser").value, document.getElementById("loginPass").value, false);
       if (!valid) { document.getElementById("loginStatus").textContent = "Credenciales inválidas."; return; }
-      sesion = valid; if (valid.rol === "admin") adminAutorizado = valid;
+      sesion = valid;
       mostrarApertura(valid.caja || "Caja #1");
     }
     document.getElementById("loginBtn").onclick = entrarLogin;
@@ -821,9 +982,8 @@
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
       if (modoRevision) return;
-      const st = getCaja(cajaActiva), tasa = getTasa();
+      const st = getCaja(cajaActiva);
       const declarado = { efC: parseFloat(document.getElementById("cierreEfectivoCordobas").value)||0, efD: parseFloat(document.getElementById("cierreEfectivoDolares").value)||0, bancos: { BAC: parseFloat(document.getElementById("cierreBankBac").value)||0, LAFISE: parseFloat(document.getElementById("cierreBankLafise").value)||0, BAMPRO: parseFloat(document.getElementById("cierreBankBampro").value)||0 } };
-      const totalDeclTransf = declarado.bancos.BAC + declarado.bancos.LAFISE + declarado.bancos.BAMPRO;
       const movs = facturasCache.filter((f) => Number(f.turno_id) === Number(st.turnoId) || normCaja(f.caja) === normCaja(cajaActiva));
       const filasMov = movs.map((f) => ({ correlativo: f.numero_correlativo || f.correlativo || f.id, cajero: f.cajero || "-", totalC: (f.estado==="anulada"?0:Number(f.total_cordobas ?? f.total ?? 0)), totalD: 0, transfC: 0, bancos: f.estado==="anulada"?"ANULADA":"-", estado: f.estado || "emitida" }));
       const factC = filasMov.reduce((a, m) => a + m.totalC, 0);
