@@ -582,7 +582,6 @@
       return { texto: `+${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} ${moneda}`, clase: "z-ok", colorPrint: "#15803d" };
     }
 
-    // Siempre exige usuario y contraseña de administrador al entrar a Administración o Reportes
     function solicitarAccesoAdmin(destino) {
       destinoAdmin = destino;
       document.getElementById("adminUserInput").value = "";
@@ -594,10 +593,10 @@
     function activarTabAdmin(tab) {
       document.getElementById("tabPersonalBtn").classList.toggle("active", tab === "personal");
       document.getElementById("tabVentasBtn").classList.toggle("active", tab === "ventas");
+      document.getElementById("tabAnulacionBtn").classList.toggle("active", tab === "anulacion");
       document.getElementById("adminPersonalBox").classList.toggle("hidden", tab !== "personal");
       document.getElementById("adminVentasBox").classList.toggle("hidden", tab !== "ventas");
       document.getElementById("adminAnulacionBox").classList.toggle("hidden", tab !== "anulacion");
-      document.getElementById("tabAnulacionBtn").classList.toggle("active", tab === "anulacion");
       if (tab === "personal") renderStaffTable();
       if (tab === "ventas") renderSalesReport();
       if (tab === "anulacion") renderAnulacionPanel();
@@ -660,7 +659,6 @@
     document.getElementById("tabVentasBtn").onclick = () => activarTabAdmin("ventas");
     document.getElementById("tabAnulacionBtn").onclick = () => activarTabAdmin("anulacion");
 
-    // Panel de Anulación integrado
     function extractCajaNumFactura(r) {
       if (r.caja_id != null) {
         const c = cajasCloud.find((x) => Number(x.id) === Number(r.caja_id));
@@ -736,6 +734,8 @@
       const motivo = prompt("Motivo de anulación:", "Error de digitación del cajero");
       if (!motivo) return;
       const msg = document.getElementById("annulStatusMsg");
+      msg.style.color = "#4ade80";
+      msg.textContent = "Anulando factura...";
 
       if (isLocal || String(facturaId).startsWith("LOC-")) {
         const rows = leerLocal(STORAGE_FACTURAS).map((f) =>
@@ -748,22 +748,43 @@
         return;
       }
 
+      if (!sb) {
+        msg.style.color = "#ff6b6b";
+        msg.textContent = "Sin conexión a Supabase.";
+        return;
+      }
+
       const numId = Number(facturaId);
-      if (sb) {
-        const { error: rpcErr } = await sb.rpc("anular_factura", {
-          p_factura_id: numId,
-          p_codigo_vendedor: String(getUsuarioIdNumerico(adminAutorizado)),
-          p_pin: String(adminAutorizado.pass),
-          p_motivo: `${motivo.trim()} (Autorizado por ${adminAutorizado.nombre})`
-        });
-        if (rpcErr) {
-          const { error: updErr } = await sb.from("facturas").update({
-            estado: "anulada",
-            motivo_anulacion: motivo.trim(),
-            anulada_por: adminAutorizado.nombre
-          }).eq("id", numId);
-          if (updErr) { msg.textContent = `No se pudo anular: ${updErr.message}`; return; }
-        }
+      let { data: updated, error: updErr } = await sb
+        .from("facturas")
+        .update({
+          estado: "anulada",
+          motivo_anulacion: motivo.trim(),
+          anulada_por: adminAutorizado.nombre
+        })
+        .eq("id", numId)
+        .select("id, estado");
+
+      if (updErr) {
+        const fallback = await sb
+          .from("facturas")
+          .update({ estado: "anulada" })
+          .eq("id", numId)
+          .select("id, estado");
+        updated = fallback.data;
+        updErr = fallback.error;
+      }
+
+      if (updErr) {
+        msg.style.color = "#ff6b6b";
+        msg.textContent = `Error al anular (${updErr.code || ""}): ${updErr.message}`;
+        return;
+      }
+
+      if (!updated || !updated.length) {
+        msg.style.color = "#ff6b6b";
+        msg.textContent = `No se actualizó la factura #${facturaId} (revisa política RLS UPDATE en facturas).`;
+        return;
       }
 
       msg.textContent = `Factura #${facturaId} anulada por ${adminAutorizado.nombre}.`;
