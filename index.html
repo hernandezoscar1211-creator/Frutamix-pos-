@@ -471,15 +471,11 @@
       return m ? m[0] : "";
     }
 
-    function facturaPerteneceACaja(f, cajaNombre, turnoId = null) {
+    function facturaPerteneceACaja(f, cajaNombre) {
       const numCaja = parseInt(String(cajaNombre || "").replace(/\D+/g, ""), 10);
       const numFact = parseInt(extractCajaNumFactura(f), 10);
-      const mismaCaja = (numCaja > 0 && numFact === numCaja) || normCaja(f.caja) === normCaja(cajaNombre);
-      if (!mismaCaja) return false;
-      if (turnoId != null && f.turno_id != null) {
-        return Number(f.turno_id) === Number(turnoId);
-      }
-      return true;
+      if (numCaja > 0 && numFact === numCaja) return true;
+      return normCaja(f.caja || "") === normCaja(cajaNombre || "");
     }
 
     async function cargarTodoNube() {
@@ -1030,39 +1026,33 @@
       return { ok: true };
     }
 
-    async function borrarFacturasCajaIndividualmente(cajaNombre, turnoId, facturasCaja) {
+    async function borrarFacturasCajaIndividualmente(cajaNombre, facturasCaja) {
       let borradasRemotas = 0;
       const errores = [];
-      const idsLocalesABorrar = new Set();
+      const idsLocales = new Set();
 
       for (const f of facturasCaja) {
         if (f._local || String(f.id || "").startsWith("LOC-")) {
-          idsLocalesABorrar.add(String(f.id));
+          idsLocales.add(String(f.id));
           continue;
         }
         if (sb && f.id != null) {
-          const { data: delRows, error: delErr } = await sb
+          const { data, error } = await sb
             .from("facturas")
             .delete()
             .eq("id", Number(f.id))
             .select("id");
-          if (delErr) {
-            errores.push(`#${f.id}: ${delErr.message}`);
-          } else if (Array.isArray(delRows) && delRows.length > 0) {
-            borradasRemotas += delRows.length;
-          } else {
-            errores.push(`#${f.id}: bloqueada por RLS DELETE`);
-          }
+          if (error) errores.push(`#${f.id}: ${error.message}`);
+          else if (data?.length) borradasRemotas += data.length;
+          else errores.push(`#${f.id}: sin permiso RLS DELETE`);
         }
       }
 
-      const localesRestantes = leerLocal(STORAGE_FACTURAS).filter((f) => {
-        if (idsLocalesABorrar.has(String(f.id))) return false;
-        return !facturaPerteneceACaja(f, cajaNombre, turnoId);
-      });
-      guardarLocal(STORAGE_FACTURAS, localesRestantes);
-
-      return { borradasRemotas, borradasLocales: idsLocalesABorrar.size, errores };
+      const restantes = leerLocal(STORAGE_FACTURAS).filter(
+        (f) => !idsLocales.has(String(f.id)) && !facturaPerteneceACaja(f, cajaNombre)
+      );
+      guardarLocal(STORAGE_FACTURAS, restantes);
+      return { borradasRemotas, borradasLocales: idsLocales.size, errores };
     }
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
@@ -1070,6 +1060,8 @@
       const statusEl = document.getElementById("cierreStatus");
       statusEl.style.color = "#fbbf24";
       statusEl.textContent = "Guardando Reporte Z y borrando facturas de esta caja...";
+
+      await cargarTodoNube();
 
       const st = getCaja(cajaActiva);
       const turnoIdActual = st.turnoId;
@@ -1084,7 +1076,7 @@
         }
       };
 
-      const movsCaja = facturasCache.filter((f) => facturaPerteneceACaja(f, cajaActiva, turnoIdActual));
+      const movsCaja = facturasCache.filter((f) => facturaPerteneceACaja(f, cajaActiva));
       const filasMov = movsCaja.map((f) => ({
         correlativo: f.numero_correlativo || f.correlativo || f.id,
         cajero: f.cajero || "-",
@@ -1112,12 +1104,11 @@
 
       const zRes = await guardarReporteZNube(ultimoReporteZ);
       const listaZ = leerLocal(STORAGE_REPORTES_Z);
-      const registroLocalZ = { ...ultimoReporteZ, _local: !zRes.ok };
-      listaZ.unshift(registroLocalZ);
+      listaZ.unshift({ ...ultimoReporteZ, _local: !zRes.ok });
       guardarLocal(STORAGE_REPORTES_Z, listaZ);
       reportesCache = listaZ;
 
-      const delRes = await borrarFacturasCajaIndividualmente(cajaActiva, turnoIdActual, movsCaja);
+      const delRes = await borrarFacturasCajaIndividualmente(cajaActiva, movsCaja);
 
       if (sb && turnoIdActual) {
         await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("id", turnoIdActual);
@@ -1136,7 +1127,7 @@
       document.getElementById("zCardsGrid").innerHTML = `<div class="z-card"><h4>Córdobas</h4><div class="z-line"><span>Sistema:</span><strong>${factC.toFixed(2)} C$</strong></div><div class="z-line"><span>Declarado:</span><strong>${declarado.efC.toFixed(2)} C$</strong></div><div class="z-line"><span>Diferencia:</span><strong class="${difC.clase}">${difC.texto}</strong></div></div>`;
       document.getElementById("zMovimientosBody").innerHTML = filasMov.length
         ? filasMov.map((m) => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${m.totalC.toFixed(2)}</td><td>0.00</td><td>0.00</td><td>${m.bancos}</td><td>${m.estado}</td></tr>`).join("")
-        : `<tr><td colspan="7" class="muted">Sin facturas registradas en este turno.</td></tr>`;
+        : `<tr><td colspan="7" class="muted">Sin facturas registradas en esta caja.</td></tr>`;
       document.getElementById("descargarPdfZBtn").onclick = () => imprimirReporteZ(ultimoReporteZ);
 
       const partesMsg = [];
