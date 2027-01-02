@@ -131,6 +131,7 @@
       <input id="openingAmountInput" type="number" step="0.01" min="0" value="500" />
     </label>
     <button type="button" class="btn-green" id="confirmOpeningBtn">Confirmar apertura y abrir POS</button>
+    <button type="button" class="btn-red hidden" id="forceCloseTurnBtn">Forzar cierre de turno (Admin)</button>
     <button type="button" class="btn-secondary" id="openingAdminBtn">Administración</button>
     <button type="button" class="btn-secondary" id="openingReportesBtn">Registro de reportes</button>
     <button type="button" class="btn-secondary" id="openingLogoutBtn">Salir</button>
@@ -197,7 +198,7 @@
         <span id="pillStep3" class="step-pill">Paso 3: Reporte Z</span>
       </div>
       <div id="cierrePaso2Box">
-        <div class="muted">Cierre a ciegas: ingresa tu conteo por método y banco. Al confirmar se guarda el Reporte Z y se borran las facturas del turno.</div>
+        <div class="muted">Cierre a ciegas: ingresa tu conteo por método y banco. Al confirmar se guarda el Reporte Z, se cierran los turnos de la caja y se borran las facturas del turno.</div>
         <div class="blind-grid">
           <label>Efectivo Córdobas (C$) <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" /></label>
           <label>Efectivo Dólares ($) <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" /></label>
@@ -432,7 +433,7 @@
     };
 
     const crearPagoVacio = () => ({ metodo: "Efectivo", moneda: "C$", banco: "BAC", monto: "" });
-    const crearCajaVacia = () => ({ abierta: false, ocupadaPor: null, fondoInicial: 500, aperturaAt: null, zEmitido: false, turnoId: null, cajaId: null, pedido: [], pagos: [crearPagoVacio()] });
+    const crearCajaVacia = () => ({ abierta: false, ocupadaPor: null, turnoUsuarioId: null, fondoInicial: 500, aperturaAt: null, zEmitido: false, turnoId: null, cajaId: null, pedido: [], pagos: [crearPagoVacio()] });
     const leerLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (_) { return []; } };
     const guardarLocal = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     const norm = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -453,7 +454,7 @@
     const guardarCajasEstado = () => localStorage.setItem(STORAGE_CAJAS, JSON.stringify(cajasEstado));
 
     let sb = null, sesion = null, adminAutorizado = null, cajaActiva = null;
-    let modoRevision = false, destinoAdmin = "personal", verTodasLasCajas = false;
+    let modoRevision = false, destinoAdmin = "personal", verTodasLasCajas = false, realtimeActivo = false;
     let personal = cargarPersonal(), cajasEstado = cargarCajasEstado(), cajasCloud = [];
     let categoriaActiva = CATALOGO_FRUTAMIX.categorias[0].id, facturasCache = [], reportesCache = [], ultimoReporteZ = null;
 
@@ -520,15 +521,9 @@
         } else {
           const pagoTxt = String(f.pago || "");
           const bancoMatch = BANCOS.find((b) => pagoTxt.toUpperCase().includes(b)) || "BAC";
-          if (/transf/i.test(pagoTxt)) {
-            transf[bancoMatch] += totalC;
-            bancosSet.add(bancoMatch);
-          } else if (/tarj/i.test(pagoTxt)) {
-            tarjeta[bancoMatch] += totalC;
-            bancosSet.add(bancoMatch);
-          } else {
-            efC += totalC;
-          }
+          if (/transf/i.test(pagoTxt)) { transf[bancoMatch] += totalC; bancosSet.add(bancoMatch); }
+          else if (/tarj/i.test(pagoTxt)) { tarjeta[bancoMatch] += totalC; bancosSet.add(bancoMatch); }
+          else efC += totalC;
         }
       }
 
@@ -558,14 +553,20 @@
         if (!cRes.error && Array.isArray(cRes.data)) cajasCloud = cRes.data;
 
         if (!tRes.error && Array.isArray(tRes.data)) {
-          Object.keys(cajasEstado).forEach((k) => { cajasEstado[k].abierta = false; cajasEstado[k].ocupadaPor = null; cajasEstado[k].turnoId = null; });
+          Object.keys(cajasEstado).forEach((k) => {
+            cajasEstado[k].abierta = false;
+            cajasEstado[k].ocupadaPor = null;
+            cajasEstado[k].turnoUsuarioId = null;
+            cajasEstado[k].turnoId = null;
+          });
           for (const t of tRes.data) {
             const cRow = cajasCloud.find((c) => Number(c.id) === Number(t.caja_id));
             const nombreCaja = `Caja #${cRow?.numero_caja || t.caja_id}`;
-            const dueno = personal.find((p) => getUsuarioIdNumerico(p) === Number(t.usuario_id))?.nombre || `Usuario #${t.usuario_id}`;
+            const duenoObj = personal.find((p) => getUsuarioIdNumerico(p) === Number(t.usuario_id));
+            const dueno = duenoObj?.nombre || `Usuario #${t.usuario_id}`;
             cajasEstado[nombreCaja] = {
               ...(cajasEstado[nombreCaja] || crearCajaVacia()),
-              abierta: true, ocupadaPor: dueno, turnoId: t.id, cajaId: t.caja_id,
+              abierta: true, ocupadaPor: dueno, turnoUsuarioId: Number(t.usuario_id), turnoId: t.id, cajaId: t.caja_id,
               fondoInicial: Number(t.apertura_cordobas || 500), aperturaAt: t.abierto_en || new Date().toISOString(), zEmitido: false
             };
           }
@@ -578,19 +579,39 @@
         }
         if (!zRes.error && Array.isArray(zRes.data)) {
           const nubeZ = zRes.data.map((r) => ({
-            folio: r.folio,
-            fecha: r.created_at || r.fecha || new Date().toISOString(),
-            caja: r.caja || `Caja #${r.caja_id || ""}`,
-            cajero: r.cajero || "-",
-            apertura: Number(r.apertura ?? 0),
-            declarado: r.declarado || {},
-            sistema: r.sistema || {}
+            folio: r.folio, fecha: r.created_at || r.fecha || new Date().toISOString(),
+            caja: r.caja || `Caja #${r.caja_id || ""}`, cajero: r.cajero || "-",
+            apertura: Number(r.apertura ?? 0), declarado: r.declarado || {}, sistema: r.sistema || {}
           }));
           const localesSolo = leerLocal(STORAGE_REPORTES_Z).filter((r) => r._local && !nubeZ.some((n) => n.folio === r.folio));
           reportesCache = [...localesSolo, ...nubeZ];
           guardarLocal(STORAGE_REPORTES_Z, reportesCache);
         }
       } catch (_) {}
+    }
+
+    function activarRealtime() {
+      if (!sb || realtimeActivo) return;
+      realtimeActivo = true;
+      let timer = null;
+      const refrescar = () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          await cargarTodoNube();
+          if (!document.getElementById("invoicesSection").classList.contains("hidden")) renderInvoicesTable();
+          if (!document.getElementById("adminAnulacionBox").classList.contains("hidden")) renderAnulacionPanel();
+          if (!document.getElementById("adminVentasBox").classList.contains("hidden")) renderSalesReport();
+          if (!document.getElementById("reportesSection").classList.contains("hidden")) renderReportesZ();
+          if (!document.getElementById("openingView").classList.contains("hidden")) sincronizarSelectoresCaja();
+          if (cajaActiva) actualizarEstadoCajaUI();
+        }, 300);
+      };
+      sb.channel("frutamix-pos-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "facturas" }, refrescar)
+        .on("postgres_changes", { event: "*", schema: "public", table: "turnos_caja" }, refrescar)
+        .on("postgres_changes", { event: "*", schema: "public", table: "reportes_z" }, refrescar)
+        .on("postgres_changes", { event: "*", schema: "public", table: "personal" }, refrescar)
+        .subscribe();
     }
 
     async function asegurarCajaEnNube(cajaNombre) {
@@ -624,6 +645,7 @@
     function cajaOcupadaPorOtro(cajaNombre, usuario) {
       const st = getCaja(cajaNombre);
       if (!st?.abierta || !st?.ocupadaPor) return null;
+      if (usuario && st.turnoUsuarioId != null && Number(st.turnoUsuarioId) === getUsuarioIdNumerico(usuario)) return null;
       return norm(st.ocupadaPor) !== norm(usuario?.nombre) ? st.ocupadaPor : null;
     }
     function getListaCajas() {
@@ -661,8 +683,8 @@
 
     function formatoDiferenciaZ(sistema, declarado, moneda) {
       const diff = Number(declarado || 0) - Number(sistema || 0);
-      if (diff < -0.009) return { texto: `(-${Math.abs(diff).toFixed(2)} ${moneda})`, clase: "z-faltante", colorPrint: "#b91c1c" };
-      return { texto: `+${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} ${moneda}`, clase: "z-ok", colorPrint: "#15803d" };
+      if (diff < -0.009) return { texto: `(-${Math.abs(diff).toFixed(2)} ${moneda})`, clase: "z-faltante" };
+      return { texto: `+${(Math.abs(diff) < 0.009 ? 0 : diff).toFixed(2)} ${moneda}`, clase: "z-ok" };
     }
 
     function solicitarAccesoAdmin(destino) {
@@ -856,7 +878,6 @@
       w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title><style>body{font-family:system-ui,sans-serif;padding:24px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #ccc;padding:6px;font-size:13px}</style></head><body>
         <h2>FRUTAMIX#1 — REPORTE Z (${z.folio})</h2>
         <div>${z.caja} · Cajero: ${z.cajero} · ${new Date(z.fecha).toLocaleString("es-NI")}</div>
-        <h3>Resumen por método y banco</h3>
         <table><thead><tr><th>Rubro</th><th>Sistema</th><th>Declarado</th><th>Diferencia</th></tr></thead><tbody>
           <tr><td>Efectivo C$</td><td>${Number(s.efC||0).toFixed(2)}</td><td>${Number(d.efC||0).toFixed(2)}</td><td>${formatoDiferenciaZ(s.efC,d.efC,"C$").texto}</td></tr>
           <tr><td>Efectivo $</td><td>${Number(s.efD||0).toFixed(2)}</td><td>${Number(d.efD||0).toFixed(2)}</td><td>${formatoDiferenciaZ(s.efD,d.efD,"$").texto}</td></tr>
@@ -902,15 +923,40 @@
     }
     function actualizarEstadoAperturaCaja() {
       const caja = document.getElementById("openingCajaSelect").value, st = getCaja(caja);
-      const lockInfo = document.getElementById("openingCajaLockInfo"), btn = document.getElementById("confirmOpeningBtn"), amtWrap = document.getElementById("openingAmountLabel");
+      const lockInfo = document.getElementById("openingCajaLockInfo"), btn = document.getElementById("confirmOpeningBtn"), amtWrap = document.getElementById("openingAmountLabel"), forceBtn = document.getElementById("forceCloseTurnBtn");
       document.getElementById("openingStatus").textContent = "";
       const dueno = cajaOcupadaPorOtro(caja, sesion);
+      forceBtn.classList.toggle("hidden", !(sesion?.rol === "admin" && st?.abierta));
       if (dueno) {
         if (sesion?.rol === "admin") { lockInfo.innerHTML = `<span class="badge-review">Revisión de rutina: ${caja} está activa por ${dueno}.</span>`; btn.textContent = "Entrar en modo revisión (solo lectura)"; btn.disabled = false; amtWrap.classList.add("hidden"); }
         else { lockInfo.innerHTML = `<span class="badge-closed">Bloqueada: ${caja} ya está activa por ${dueno}.</span>`; btn.textContent = "Caja ocupada"; btn.disabled = true; amtWrap.classList.add("hidden"); }
       } else { amtWrap.classList.remove("hidden"); btn.textContent = "Confirmar apertura y abrir POS"; lockInfo.textContent = st.abierta ? `Caja activa por ti.` : `Disponible para abrir.`; btn.disabled = false; }
     }
     document.getElementById("openingCajaSelect").onchange = actualizarEstadoAperturaCaja;
+
+    document.getElementById("forceCloseTurnBtn").onclick = async () => {
+      if (sesion?.rol !== "admin") return;
+      const caja = document.getElementById("openingCajaSelect").value;
+      const st = getCaja(caja);
+      const cajaId = st.cajaId || await asegurarCajaEnNube(caja);
+      const statusEl = document.getElementById("openingStatus");
+      statusEl.style.color = "#fbbf24";
+      statusEl.textContent = `Cerrando turno abierto de ${caja}...`;
+
+      if (sb) {
+        if (st.turnoId) {
+          await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: new Date().toISOString() }).eq("id", st.turnoId);
+        }
+        await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: new Date().toISOString() }).eq("caja_id", cajaId).eq("estado", "abierto");
+      }
+
+      st.abierta = false; st.ocupadaPor = null; st.turnoUsuarioId = null; st.turnoId = null;
+      guardarCajasEstado();
+      await cargarTodoNube();
+      sincronizarSelectoresCaja(caja);
+      statusEl.style.color = "#4ade80";
+      statusEl.textContent = `Turno de ${caja} cerrado. Ya puedes abrir un nuevo turno.`;
+    };
 
     function mostrarLogin() { sesion = null; adminAutorizado = null; cajaActiva = null; ultimoReporteZ = null; modoRevision = false; document.getElementById("appView").classList.add("hidden"); document.getElementById("openingView").classList.add("hidden"); document.getElementById("loginView").classList.remove("hidden"); }
     async function mostrarApertura(cajaSugerida = null, msg = "") {
@@ -919,7 +965,7 @@
       document.getElementById("openingUserInfo").textContent = `Sesión iniciada: ${sesion.nombre} (${sesion.rol}) · Caja asignada: ${sesion.caja}`;
       sincronizarSelectoresCaja(cajaSugerida || sesion.caja || "Caja #1");
       document.getElementById("openingAmountInput").value = String(getCaja(document.getElementById("openingCajaSelect").value).fondoInicial ?? 500);
-      if (msg) document.getElementById("openingStatus").textContent = msg;
+      if (msg) { document.getElementById("openingStatus").style.color = "#ff6b6b"; document.getElementById("openingStatus").textContent = msg; }
     }
     function mostrarApp(cajaElegida, esRevision = false) {
       const dueno = cajaOcupadaPorOtro(cajaElegida, sesion);
@@ -952,7 +998,7 @@
         if (error) { document.getElementById("openingStatus").textContent = `Error turno: ${error.message}`; return; }
         st.turnoId = data.id;
       }
-      st.abierta = true; st.ocupadaPor = sesion.nombre; st.cajaId = cajaId; st.fondoInicial = fondo; st.aperturaAt = new Date().toISOString(); st.zEmitido = false;
+      st.abierta = true; st.ocupadaPor = sesion.nombre; st.turnoUsuarioId = getUsuarioIdNumerico(sesion); st.cajaId = cajaId; st.fondoInicial = fondo; st.aperturaAt = new Date().toISOString(); st.zEmitido = false;
       guardarCajasEstado(); mostrarApp(caja, false);
     };
 
@@ -1066,10 +1112,10 @@
     document.getElementById("enviarCierreBtn").onclick = async () => {
       if (modoRevision) return;
       const statusEl = document.getElementById("cierreStatus");
-      statusEl.style.color = "#fbbf24"; statusEl.textContent = "Calculando Reporte Z y borrando facturas del turno...";
+      statusEl.style.color = "#fbbf24"; statusEl.textContent = "Calculando Reporte Z, cerrando turno y borrando facturas...";
       await cargarTodoNube();
 
-      const st = getCaja(cajaActiva), turnoIdActual = st.turnoId;
+      const st = getCaja(cajaActiva), turnoIdActual = st.turnoId, cajaIdActual = st.cajaId || await asegurarCajaEnNube(cajaActiva);
       const declarado = {
         efC: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
         efD: parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0,
@@ -1110,9 +1156,17 @@
       guardarLocal(STORAGE_REPORTES_Z, listaZ); reportesCache = listaZ;
 
       const delRes = await borrarFacturasCajaIndividualmente(cajaActiva, movsCaja);
-      if (sb && turnoIdActual) await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("id", turnoIdActual);
 
-      st.abierta = false; st.ocupadaPor = null; st.turnoId = null; st.zEmitido = true; st.pedido = []; st.pagos = [crearPagoVacio()];
+      const avisos = [];
+      if (sb) {
+        if (turnoIdActual) {
+          const { data: closedRows, error: closeErr } = await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("id", turnoIdActual).select("id");
+          if (closeErr || !closedRows?.length) avisos.push(`Turno #${turnoIdActual} no cerrado en nube (revisa RLS UPDATE)`);
+        }
+        await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("caja_id", cajaIdActual).eq("estado", "abierto");
+      }
+
+      st.abierta = false; st.ocupadaPor = null; st.turnoUsuarioId = null; st.turnoId = null; st.zEmitido = true; st.pedido = []; st.pagos = [crearPagoVacio()];
       guardarCajasEstado();
       await cargarTodoNube(); actualizarEstadoCajaUI(); renderInvoicesTable();
 
@@ -1137,8 +1191,9 @@
       document.getElementById("descargarPdfZBtn").onclick = () => imprimirReporteZ(ultimoReporteZ);
 
       const msg = [zRes.ok ? `Reporte Z ${folio} guardado en Supabase.` : `Reporte Z ${folio} guardado en local (${zRes.error}).`, `Facturas borradas: ${delRes.borradasRemotas + delRes.borradasLocales}.`];
-      if (delRes.errores.length) msg.push(`Avisos: ${delRes.errores.slice(0, 3).join(" | ")}`);
-      statusEl.style.color = delRes.errores.length || !zRes.ok ? "#fbbf24" : "#4ade80";
+      if (delRes.errores.length) avisos.push(delRes.errores.slice(0, 3).join(" | "));
+      if (avisos.length) msg.push(`Avisos: ${avisos.join(" | ")}`);
+      statusEl.style.color = avisos.length || !zRes.ok ? "#fbbf24" : "#4ade80";
       statusEl.textContent = msg.join(" ");
     };
 
@@ -1158,7 +1213,7 @@
 
     const sdkScript = document.createElement("script");
     sdkScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-    sdkScript.onload = async () => { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); await cargarTodoNube(); };
+    sdkScript.onload = async () => { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); await cargarTodoNube(); activarRealtime(); };
     document.body.appendChild(sdkScript);
     mostrarLogin();
   </script>
