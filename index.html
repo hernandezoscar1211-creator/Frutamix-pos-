@@ -81,12 +81,12 @@
     .step-pill.active { background: var(--accent); color: #fff; border-color: transparent; }
     .step-pill.done { background: rgba(31, 138, 76, 0.25); color: #86efac; border-color: rgba(74, 222, 128, 0.4); }
     .blind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px; }
-    .z-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .z-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
     .z-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
     .z-card h4 { margin: 0 0 8px; font-size: 0.95rem; }
-    .z-line { display: flex; justify-content: space-between; font-size: 0.88rem; padding: 3px 0; }
+    .z-line { display: flex; justify-content: space-between; font-size: 0.86rem; padding: 3px 0; gap: 8px; }
     .table-wrap { width: 100%; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
     .muted { color: var(--muted); }
     .status-msg { margin-top: 8px; font-size: 0.92rem; min-height: 20px; }
@@ -197,17 +197,20 @@
         <span id="pillStep3" class="step-pill">Paso 3: Reporte Z</span>
       </div>
       <div id="cierrePaso2Box">
-        <div class="muted">Cierre a ciegas: al confirmar se guarda el Reporte Z y se borran las facturas de esta caja para iniciar un nuevo turno.</div>
+        <div class="muted">Cierre a ciegas: ingresa tu conteo por método y banco. Al confirmar se guarda el Reporte Z y se borran las facturas del turno.</div>
         <div class="blind-grid">
-          <label>Ventas efectivo Córdobas (C$) <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" /></label>
-          <label>Ventas efectivo Dólares ($) <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" /></label>
+          <label>Efectivo Córdobas (C$) <input id="cierreEfectivoCordobas" type="number" step="0.01" min="0" /></label>
+          <label>Efectivo Dólares ($) <input id="cierreEfectivoDolares" type="number" step="0.01" min="0" /></label>
           <label>Transferencia BAC (C$) <input id="cierreBankBac" type="number" step="0.01" min="0" /></label>
           <label>Transferencia LAFISE (C$) <input id="cierreBankLafise" type="number" step="0.01" min="0" /></label>
           <label>Transferencia BAMPRO (C$) <input id="cierreBankBampro" type="number" step="0.01" min="0" /></label>
+          <label>Tarjeta BAC (C$) <input id="cierreCardBac" type="number" step="0.01" min="0" /></label>
+          <label>Tarjeta LAFISE (C$) <input id="cierreCardLafise" type="number" step="0.01" min="0" /></label>
+          <label>Tarjeta BAMPRO (C$) <input id="cierreCardBampro" type="number" step="0.01" min="0" /></label>
           <label>Observación del turno <input id="cierreNota" type="text" /></label>
         </div>
         <div class="actions">
-          <button type="button" class="btn-orange" id="enviarCierreBtn">Confirmar cierre, guardar Z y borrar facturas de esta caja</button>
+          <button type="button" class="btn-orange" id="enviarCierreBtn">Confirmar cierre, guardar Z y borrar facturas del turno</button>
         </div>
       </div>
       <div id="cierrePaso3Box" class="hidden">
@@ -216,7 +219,9 @@
         <h3 style="margin:14px 0 6px;">Movimientos archivados en el Reporte Z</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Correlativo</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>Banco</th><th>Estado</th></tr></thead>
+            <thead>
+              <tr><th>Correlativo</th><th>Cajero</th><th>Efectivo C$</th><th>Efectivo $</th><th>Transferencia</th><th>Tarjeta</th><th>Banco</th><th>Estado</th></tr>
+            </thead>
             <tbody id="zMovimientosBody"></tbody>
           </table>
         </div>
@@ -337,7 +342,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajero</th><th>Facturado C$</th><th>Facturado $</th><th>Transferencia</th><th>PDF</th></tr></thead>
+          <thead><tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajero</th><th>Efec. C$</th><th>Efec. $</th><th>Transf.</th><th>Tarjeta</th><th>PDF</th></tr></thead>
           <tbody id="reportesBody"></tbody>
         </table>
       </div>
@@ -476,6 +481,60 @@
       const numFact = parseInt(extractCajaNumFactura(f), 10);
       if (numCaja > 0 && numFact === numCaja) return true;
       return normCaja(f.caja || "") === normCaja(cajaNombre || "");
+    }
+
+    function desglosarFactura(f) {
+      const estado = f.estado || "emitida";
+      const det = f.detalle && typeof f.detalle === "object" && !Array.isArray(f.detalle) ? f.detalle : null;
+      const items = Array.isArray(f.detalle) ? f.detalle : (Array.isArray(det?.items) ? det.items : []);
+      const pagos = Array.isArray(det?.pagos) ? det.pagos : [];
+      const totalC = Number(f.total_cordobas ?? f.total ?? 0);
+      const vueltoC = Number(f.cambio_cordobas ?? f.vuelto ?? 0);
+
+      let efC = 0, efD = 0;
+      const transf = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
+      const tarjeta = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
+      const bancosSet = new Set();
+
+      if (estado !== "anulada") {
+        if (pagos.length) {
+          let restanteVuelto = vueltoC;
+          for (const p of pagos) {
+            const monto = Number(p.monto || 0);
+            const banco = BANCOS.includes(String(p.banco || "").toUpperCase()) ? String(p.banco).toUpperCase() : "BAC";
+            if (p.metodo === "Efectivo") {
+              if (p.moneda === "$") efD += monto;
+              else {
+                const neto = Math.max(0, monto - restanteVuelto);
+                restanteVuelto = Math.max(0, restanteVuelto - monto);
+                efC += neto;
+              }
+            } else if (p.metodo === "Transferencia") {
+              transf[banco] = (transf[banco] || 0) + monto;
+              bancosSet.add(banco);
+            } else if (p.metodo === "Tarjeta") {
+              tarjeta[banco] = (tarjeta[banco] || 0) + monto;
+              bancosSet.add(banco);
+            }
+          }
+        } else {
+          const pagoTxt = String(f.pago || "");
+          const bancoMatch = BANCOS.find((b) => pagoTxt.toUpperCase().includes(b)) || "BAC";
+          if (/transf/i.test(pagoTxt)) {
+            transf[bancoMatch] += totalC;
+            bancosSet.add(bancoMatch);
+          } else if (/tarj/i.test(pagoTxt)) {
+            tarjeta[bancoMatch] += totalC;
+            bancosSet.add(bancoMatch);
+          } else {
+            efC += totalC;
+          }
+        }
+      }
+
+      const transfTotal = BANCOS.reduce((a, b) => a + (transf[b] || 0), 0);
+      const tarjetaTotal = BANCOS.reduce((a, b) => a + (tarjeta[b] || 0), 0);
+      return { items, pagos, estado, totalC, efC, efD, transf, tarjeta, transfTotal, tarjetaTotal, bancosLabel: bancosSet.size ? [...bancosSet].join(", ") : "-" };
     }
 
     async function cargarTodoNube() {
@@ -684,19 +743,13 @@
     document.getElementById("tabAnulacionBtn").onclick = () => activarTabAdmin("anulacion");
 
     function rebuildAnulacionFilters() {
-      const cajaSel = document.getElementById("annulCajaFilter");
-      const prevCaja = cajaSel.value;
-      const cajasNums = new Set([
-        ...cajasCloud.map((c) => String(c.numero_caja)),
-        ...personal.map((p) => String(p.caja || "").match(/\d+/)?.[0]).filter(Boolean),
-        ...facturasCache.map((f) => extractCajaNumFactura(f)).filter(Boolean)
-      ]);
+      const cajaSel = document.getElementById("annulCajaFilter"), prevCaja = cajaSel.value;
+      const cajasNums = new Set([...cajasCloud.map((c) => String(c.numero_caja)), ...personal.map((p) => String(p.caja || "").match(/\d+/)?.[0]).filter(Boolean), ...facturasCache.map((f) => extractCajaNumFactura(f)).filter(Boolean)]);
       const orden = [...cajasNums].sort((a, b) => Number(a) - Number(b));
       cajaSel.innerHTML = `<option value="">Todas</option>` + orden.map((n) => `<option value="${n}">Caja #${n}</option>`).join("");
       if ([...cajaSel.options].some((o) => o.value === prevCaja)) cajaSel.value = prevCaja;
 
-      const cashSel = document.getElementById("annulCashierFilter");
-      const prevCash = cashSel.value;
+      const cashSel = document.getElementById("annulCashierFilter"), prevCash = cashSel.value;
       const cajeros = new Map();
       personal.forEach((p) => { if (p.nombre) cajeros.set(norm(p.nombre), p.nombre); });
       facturasCache.forEach((f) => { const n = String(f.cajero || f.usuario_login || "").trim(); if (n && !cajeros.has(norm(n))) cajeros.set(norm(n), n); });
@@ -707,37 +760,16 @@
     function renderAnulacionPanel() {
       if (!adminAutorizado || adminAutorizado.rol !== "admin") return solicitarAccesoAdmin("anulacion");
       rebuildAnulacionFilters();
-      const cajaF = document.getElementById("annulCajaFilter").value;
-      const cashF = norm(document.getElementById("annulCashierFilter").value);
-      const corrF = norm(document.getElementById("annulSearchCorr").value);
-
+      const cajaF = document.getElementById("annulCajaFilter").value, cashF = norm(document.getElementById("annulCashierFilter").value), corrF = norm(document.getElementById("annulSearchCorr").value);
       const filas = facturasCache.filter((r) => {
-        const cNum = extractCajaNumFactura(r);
-        const cajero = norm(r.cajero || r.usuario_login || "");
-        const corr = norm(r.numero_correlativo || r.correlativo || r.id || "");
-        if (cajaF && cNum !== cajaF) return false;
-        if (cashF && !cajero.includes(cashF)) return false;
-        if (corrF && !corr.includes(corrF)) return false;
-        return true;
+        const cNum = extractCajaNumFactura(r), cajero = norm(r.cajero || r.usuario_login || ""), corr = norm(r.numero_correlativo || r.correlativo || r.id || "");
+        return (!cajaF || cNum === cajaF) && (!cashF || cajero.includes(cashF)) && (!corrF || corr.includes(corrF));
       });
-
       const body = document.getElementById("annulRowsBody");
-      if (!filas.length) {
-        body.innerHTML = `<tr><td colspan="9" class="muted">No hay facturas con ese filtro.</td></tr>`;
-        return;
-      }
-
+      if (!filas.length) { body.innerHTML = `<tr><td colspan="9" class="muted">No hay facturas con ese filtro.</td></tr>`; return; }
       body.innerHTML = filas.map((r) => {
-        const totalC = Number(r.total_cordobas ?? r.total ?? 0).toFixed(2);
-        const corr = r.numero_correlativo || r.correlativo || "-";
-        const cajero = r.cajero || r.usuario_login || "-";
-        const pago = r.pago || r.metodo_pago || "-";
-        const cNum = extractCajaNumFactura(r) || "-";
-        const turno = r.turno_id ?? "-";
-        const estado = r.estado || "emitida";
-        const accion = estado !== "anulada"
-          ? `<button type="button" class="btn-orange" onclick="anularFacturaAdmin('${encodeURIComponent(String(r.id))}', ${r._local ? "true" : "false"})">Anular</button>`
-          : `<span class="muted">Anulada</span>`;
+        const totalC = Number(r.total_cordobas ?? r.total ?? 0).toFixed(2), corr = r.numero_correlativo || r.correlativo || "-", cajero = r.cajero || r.usuario_login || "-", pago = r.pago || r.metodo_pago || "-", cNum = extractCajaNumFactura(r) || "-", turno = r.turno_id ?? "-", estado = r.estado || "emitida";
+        const accion = estado !== "anulada" ? `<button type="button" class="btn-orange" onclick="anularFacturaAdmin('${encodeURIComponent(String(r.id))}', ${r._local ? "true" : "false"})">Anular</button>` : `<span class="muted">Anulada</span>`;
         return `<tr><td>${r.id} ${r._local ? '<span class="tag-local">(local)</span>' : ""}</td><td>Caja #${cNum}</td><td>#${turno}</td><td>${corr}</td><td>${cajero}</td><td>${pago}</td><td>${totalC}</td><td>${estado}</td><td>${accion}</td></tr>`;
       }).join("");
     }
@@ -748,39 +780,23 @@
       const motivo = prompt("Motivo de anulación:", "Error de digitación del cajero");
       if (!motivo) return;
       const msg = document.getElementById("annulStatusMsg");
-      msg.style.color = "#4ade80";
-      msg.textContent = "Anulando factura...";
+      msg.style.color = "#4ade80"; msg.textContent = "Anulando factura...";
 
       if (isLocal || String(facturaId).startsWith("LOC-")) {
-        const rows = leerLocal(STORAGE_FACTURAS).map((f) =>
-          String(f.id) === String(facturaId) ? { ...f, estado: "anulada", anulada_por: adminAutorizado.nombre, motivo_anulacion: motivo.trim() } : f
-        );
+        const rows = leerLocal(STORAGE_FACTURAS).map((f) => String(f.id) === String(facturaId) ? { ...f, estado: "anulada", anulada_por: adminAutorizado.nombre, motivo_anulacion: motivo.trim() } : f);
         guardarLocal(STORAGE_FACTURAS, rows);
         facturasCache = facturasCache.map((f) => String(f.id) === String(facturaId) ? { ...f, estado: "anulada" } : f);
-        msg.textContent = `Factura ${facturaId} anulada en respaldo local por ${adminAutorizado.nombre}.`;
-        renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport();
-        return;
+        msg.textContent = `Factura ${facturaId} anulada en respaldo local.`;
+        renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport(); return;
       }
-
       if (!sb) { msg.style.color = "#ff6b6b"; msg.textContent = "Sin conexión a Supabase."; return; }
-
       const numId = Number(facturaId);
-      let { data: updated, error: updErr } = await sb
-        .from("facturas")
-        .update({ estado: "anulada", motivo_anulacion: motivo.trim(), anulada_por: adminAutorizado.nombre })
-        .eq("id", numId)
-        .select("id, estado");
-
-      if (updErr) {
-        const fallback = await sb.from("facturas").update({ estado: "anulada" }).eq("id", numId).select("id, estado");
-        updated = fallback.data; updErr = fallback.error;
-      }
-      if (updErr) { msg.style.color = "#ff6b6b"; msg.textContent = `Error al anular (${updErr.code || ""}): ${updErr.message}`; return; }
-      if (!updated || !updated.length) { msg.style.color = "#ff6b6b"; msg.textContent = `No se actualizó la factura #${facturaId} (revisa política RLS UPDATE).`; return; }
-
+      let { data: updated, error: updErr } = await sb.from("facturas").update({ estado: "anulada", motivo_anulacion: motivo.trim(), anulada_por: adminAutorizado.nombre }).eq("id", numId).select("id, estado");
+      if (updErr) { const fb = await sb.from("facturas").update({ estado: "anulada" }).eq("id", numId).select("id, estado"); updated = fb.data; updErr = fb.error; }
+      if (updErr) { msg.style.color = "#ff6b6b"; msg.textContent = `Error al anular: ${updErr.message}`; return; }
+      if (!updated?.length) { msg.style.color = "#ff6b6b"; msg.textContent = `No se actualizó la factura #${facturaId} (revisa RLS UPDATE).`; return; }
       msg.textContent = `Factura #${facturaId} anulada por ${adminAutorizado.nombre}.`;
-      await cargarTodoNube();
-      renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport();
+      await cargarTodoNube(); renderAnulacionPanel(); renderInvoicesTable(); renderSalesReport();
     };
 
     document.getElementById("annulSearchBtn").onclick = async () => { await cargarTodoNube(); renderAnulacionPanel(); };
@@ -803,22 +819,18 @@
     document.getElementById("addStaffBtn").onclick = async () => {
       const nombre = document.getElementById("newStaffName").value.trim(), pass = document.getElementById("newStaffPass").value.trim(), rol = document.getElementById("newStaffRole").value;
       if (!nombre || !pass) return;
-      const caja = obtenerSiguienteCajaConsecutiva();
-      await asegurarCajaEnNube(caja);
+      const caja = obtenerSiguienteCajaConsecutiva(); await asegurarCajaEnNube(caja);
       const nuevo = { key: norm(nombre), nombre, pass, rol, caja, activo: true };
       personal.push(nuevo); guardarLocal(STORAGE_PERSONAL, personal);
       if (sb) await sb.from("personal").upsert({ usuario_key: nuevo.key, nombre, pin: pass, rol, caja, activo: true }, { onConflict: "usuario_key" });
       document.getElementById("newStaffName").value = ""; document.getElementById("newStaffPass").value = "";
-      document.getElementById("adminPersonalMsg").textContent = `${nombre} asignado a ${caja} en Supabase.`;
+      document.getElementById("adminPersonalMsg").textContent = `${nombre} asignado a ${caja}.`;
       sincronizarSelectoresCaja(caja); renderStaffTable(); renderSalesReport();
     };
 
     function renderSalesReport() {
-      const periodo = document.getElementById("salesPeriodFilter").value || "diario";
-      const dias = periodo === "semanal" ? 7 : periodo === "mensual" ? 30 : 1;
-      const desdeMs = Date.now() - dias * 86400000;
-      const sel = document.getElementById("salesStaffFilter");
-      const prev = sel.value;
+      const periodo = document.getElementById("salesPeriodFilter").value || "diario", dias = periodo === "semanal" ? 7 : periodo === "mensual" ? 30 : 1, desdeMs = Date.now() - dias * 86400000;
+      const sel = document.getElementById("salesStaffFilter"), prev = sel.value;
       sel.innerHTML = `<option value="">Registro general (todos)</option>` + personal.map((p) => `<option value="${norm(p.nombre)}">${p.nombre}</option>`).join("");
       if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
       const validas = facturasCache.filter((f) => (f.estado || "emitida") !== "anulada" && new Date(f.fecha || f.created_at || Date.now()).getTime() >= desdeMs && (!sel.value || norm(f.cajero) === sel.value));
@@ -835,18 +847,36 @@
     document.getElementById("refreshSalesBtn").onclick = renderSalesReport;
 
     function imprimirReporteZ(z) {
-      const filas = z.sistema?.filasMov || [];
-      const w = window.open("", "_blank", "width=820,height=720");
+      const s = z.sistema || {}, d = z.declarado || {};
+      const tSys = s.transfBancos || {}, tDec = d.transfBancos || {};
+      const cSys = s.tarjetaBancos || {}, cDec = d.tarjetaBancos || {};
+      const filas = s.filasMov || [];
+      const w = window.open("", "_blank", "width=880,height=760");
       if (!w) return;
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title><style>body{font-family:system-ui,sans-serif;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px}</style></head><body><h2>FRUTAMIX#1 — REPORTE Z (${z.folio})</h2><div>${z.caja} · ${z.cajero} · ${new Date(z.fecha).toLocaleString("es-NI")}</div><p>Sistema: ${Number(z.sistema?.factC || 0).toFixed(2)} C$ · Declarado: ${Number(z.declarado?.efC || 0).toFixed(2)} C$</p><table><thead><tr><th>Correlativo</th><th>Cajero</th><th>Total C$</th><th>Estado</th></tr></thead><tbody>${filas.map(m => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${Number(m.totalC || 0).toFixed(2)}</td><td>${m.estado || "emitida"}</td></tr>`).join("")}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${z.folio}</title><style>body{font-family:system-ui,sans-serif;padding:24px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #ccc;padding:6px;font-size:13px}</style></head><body>
+        <h2>FRUTAMIX#1 — REPORTE Z (${z.folio})</h2>
+        <div>${z.caja} · Cajero: ${z.cajero} · ${new Date(z.fecha).toLocaleString("es-NI")}</div>
+        <h3>Resumen por método y banco</h3>
+        <table><thead><tr><th>Rubro</th><th>Sistema</th><th>Declarado</th><th>Diferencia</th></tr></thead><tbody>
+          <tr><td>Efectivo C$</td><td>${Number(s.efC||0).toFixed(2)}</td><td>${Number(d.efC||0).toFixed(2)}</td><td>${formatoDiferenciaZ(s.efC,d.efC,"C$").texto}</td></tr>
+          <tr><td>Efectivo $</td><td>${Number(s.efD||0).toFixed(2)}</td><td>${Number(d.efD||0).toFixed(2)}</td><td>${formatoDiferenciaZ(s.efD,d.efD,"$").texto}</td></tr>
+          ${BANCOS.map(b => `<tr><td>Transferencia ${b}</td><td>${Number(tSys[b]||0).toFixed(2)}</td><td>${Number(tDec[b]||0).toFixed(2)}</td><td>${formatoDiferenciaZ(tSys[b],tDec[b],"C$").texto}</td></tr>`).join("")}
+          ${BANCOS.map(b => `<tr><td>Tarjeta ${b}</td><td>${Number(cSys[b]||0).toFixed(2)}</td><td>${Number(cDec[b]||0).toFixed(2)}</td><td>${formatoDiferenciaZ(cSys[b],cDec[b],"C$").texto}</td></tr>`).join("")}
+        </tbody></table>
+        <h3>Movimientos</h3>
+        <table><thead><tr><th>Correlativo</th><th>Cajero</th><th>Efec. C$</th><th>Efec. $</th><th>Transf.</th><th>Tarjeta</th><th>Banco</th><th>Estado</th></tr></thead><tbody>
+          ${filas.map(m => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${Number(m.efC||0).toFixed(2)}</td><td>${Number(m.efD||0).toFixed(2)}</td><td>${Number(m.transfTotal||0).toFixed(2)}</td><td>${Number(m.tarjetaTotal||0).toFixed(2)}</td><td>${m.bancos||"-"}</td><td>${m.estado||"emitida"}</td></tr>`).join("")}
+        </tbody></table>
+        <script>window.onload=()=>window.print();<\/script></body></html>`);
       w.document.close();
     }
+
     function renderReportesZ() {
       const filtro = document.getElementById("filtroCajaReportes").value;
       const lista = (reportesCache.length ? reportesCache : leerLocal(STORAGE_REPORTES_Z)).filter((r) => !filtro || normCaja(r.caja) === normCaja(filtro));
       document.getElementById("reportesBody").innerHTML = lista.length
-        ? lista.map((r, i) => `<tr><td>${r.folio} ${r._local ? '<span class="tag-local">(local)</span>' : ""}</td><td>${new Date(r.fecha || Date.now()).toLocaleString("es-NI")}</td><td>${r.caja}</td><td>${r.cajero}</td><td>${Number(r.sistema?.factC || 0).toFixed(2)}</td><td>${Number(r.sistema?.factD || 0).toFixed(2)}</td><td>${Number(r.sistema?.transfTotal || 0).toFixed(2)}</td><td><button type="button" class="btn-green" onclick="imprimirReporteIdx(${i})">PDF</button></td></tr>`).join("")
-        : `<tr><td colspan="8" class="muted">No hay reportes Z registrados.</td></tr>`;
+        ? lista.map((r, i) => `<tr><td>${r.folio} ${r._local ? '<span class="tag-local">(local)</span>' : ""}</td><td>${new Date(r.fecha || Date.now()).toLocaleString("es-NI")}</td><td>${r.caja}</td><td>${r.cajero}</td><td>${Number(r.sistema?.efC || 0).toFixed(2)}</td><td>${Number(r.sistema?.efD || 0).toFixed(2)}</td><td>${Number(r.sistema?.transfTotal || 0).toFixed(2)}</td><td>${Number(r.sistema?.tarjetaTotal || 0).toFixed(2)}</td><td><button type="button" class="btn-green" onclick="imprimirReporteIdx(${i})">PDF</button></td></tr>`).join("")
+        : `<tr><td colspan="9" class="muted">No hay reportes Z registrados.</td></tr>`;
     }
     window.imprimirReporteIdx = (i) => { const lista = reportesCache.length ? reportesCache : leerLocal(STORAGE_REPORTES_Z); if (lista[i]) imprimirReporteZ(lista[i]); };
     document.getElementById("filtroCajaReportes").onchange = renderReportesZ;
@@ -904,8 +934,7 @@
       await cargarTodoNube();
       const valid = validarUsuario(document.getElementById("loginUser").value, document.getElementById("loginPass").value, false);
       if (!valid) { document.getElementById("loginStatus").textContent = "Credenciales inválidas."; return; }
-      sesion = valid;
-      mostrarApertura(valid.caja || "Caja #1");
+      sesion = valid; mostrarApertura(valid.caja || "Caja #1");
     }
     document.getElementById("loginBtn").onclick = entrarLogin;
     document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") entrarLogin(); });
@@ -946,14 +975,19 @@
     function autocompletarPagosElectronicos(st) { const tasa = getTasa(), totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0); let acum = 0; for (const p of st.pagos) if (p.metodo === "Efectivo") acum += (parseFloat(p.monto) || 0) * (p.moneda === "$" ? tasa : 1); for (const p of st.pagos) if (p.metodo === "Transferencia" || p.metodo === "Tarjeta") { const rest = Math.max(0, totalC - acum); p.monto = totalC > 0 ? (p.moneda === "$" ? rest / tasa : rest).toFixed(2) : ""; acum += rest; } }
     function renderOrder() { const st = getCaja(cajaActiva), list = document.getElementById("orderList"); list.innerHTML = st.pedido.length ? st.pedido.map((i, idx) => `<div class="order-item"><div><strong>${i.nombre}</strong> <span class="muted">(${i.tamano})</span><br/><span class="muted">${i.cantidad} × ${i.precio.toFixed(2)} C$</span></div><div><strong>${(i.cantidad * i.precio).toFixed(2)} C$</strong> <button type="button" class="btn-secondary" onclick="removeItem(${idx})" ${modoRevision?"disabled":""} style="padding:4px 8px;">✕</button></div></div>`).join("") : `<div class="muted">Sin productos agregados.</div>`; updateTotals(); }
     window.removeItem = (idx) => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pedido.splice(idx, 1); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderOrder(); renderPayments(); };
-    function renderPayments() { const st = getCaja(cajaActiva), cont = document.getElementById("paymentsList"); cont.innerHTML = ""; st.pagos.forEach((p, idx) => { const esT = p.metodo === "Transferencia", auto = p.metodo === "Transferencia" || p.metodo === "Tarjeta", wrap = document.createElement("div"); wrap.className = "pay-wrap"; wrap.innerHTML = `<div class="pay-row"><select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'metodo',this.value)"><option ${p.metodo==="Efectivo"?"selected":""}>Efectivo</option><option ${p.metodo==="Transferencia"?"selected":""}>Transferencia</option><option ${p.metodo==="Tarjeta"?"selected":""}>Tarjeta</option></select><select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'moneda',this.value)"><option value="C$" ${p.moneda==="C$"?"selected":""}>C$</option><option value="$" ${p.moneda==="$"?"selected":""}>$</option></select><input type="number" step="0.01" value="${p.monto}" ${(auto||modoRevision)?"readonly":""} oninput="updatePay(${idx},'monto',this.value)" /><button type="button" class="btn-secondary" ${modoRevision?"disabled":""} onclick="removePay(${idx})">✕</button></div>${esT?`<label style="margin:0;">Banco <select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'banco',this.value)">${BANCOS.map(b=>`<option value="${b}" ${p.banco===b?"selected":""}>${b}</option>`).join("")}</select></label>`:""}`; cont.appendChild(wrap); }); updateTotals(); }
+    function renderPayments() { const st = getCaja(cajaActiva), cont = document.getElementById("paymentsList"); cont.innerHTML = ""; st.pagos.forEach((p, idx) => { const esBanco = p.metodo === "Transferencia" || p.metodo === "Tarjeta", auto = esBanco, wrap = document.createElement("div"); wrap.className = "pay-wrap"; wrap.innerHTML = `<div class="pay-row"><select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'metodo',this.value)"><option ${p.metodo==="Efectivo"?"selected":""}>Efectivo</option><option ${p.metodo==="Transferencia"?"selected":""}>Transferencia</option><option ${p.metodo==="Tarjeta"?"selected":""}>Tarjeta</option></select><select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'moneda',this.value)"><option value="C$" ${p.moneda==="C$"?"selected":""}>C$</option><option value="$" ${p.moneda==="$"?"selected":""}>$</option></select><input type="number" step="0.01" value="${p.monto}" ${(auto||modoRevision)?"readonly":""} oninput="updatePay(${idx},'monto',this.value)" /><button type="button" class="btn-secondary" ${modoRevision?"disabled":""} onclick="removePay(${idx})">✕</button></div>${esBanco?`<label style="margin:0;">Banco <select ${modoRevision?"disabled":""} onchange="updatePay(${idx},'banco',this.value)">${BANCOS.map(b=>`<option value="${b}" ${p.banco===b?"selected":""}>${b}</option>`).join("")}</select></label>`:""}`; cont.appendChild(wrap); }); updateTotals(); }
     window.updatePay = (i, f, v) => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pagos[i][f] = v; autocompletarPagosElectronicos(st); guardarCajasEstado(); if (f==="metodo"||f==="moneda") renderPayments(); else updateTotals(); };
     window.removePay = (i) => { if (modoRevision) return; const st = getCaja(cajaActiva); if (st.pagos.length>1) st.pagos.splice(i,1); else st.pagos[0]=crearPagoVacio(); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); };
     document.getElementById("addPayBtn").onclick = () => { if (modoRevision) return; const st = getCaja(cajaActiva); if (st.pagos.length<3) { st.pagos.push(crearPagoVacio()); autocompletarPagosElectronicos(st); guardarCajasEstado(); renderPayments(); } };
     function updateTotals() { const st = getCaja(cajaActiva), tasa = getTasa(), totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0), cubiertoC = st.pagos.reduce((a, p) => a + ((parseFloat(p.monto)||0)*(p.moneda==="$"?tasa:1)), 0), diff = cubiertoC - totalC, el = document.getElementById("vueltoCordobas"); document.getElementById("totalCordobas").textContent = `${totalC.toFixed(2)} C$`; document.getElementById("totalDolares").textContent = `${(totalC/tasa).toFixed(2)} $`; document.getElementById("cubiertoCordobas").textContent = `${cubiertoC.toFixed(2)} C$`; if (diff < -0.009) { el.textContent = `Faltante: ${Math.abs(diff).toFixed(2)} C$`; el.className = "diff-faltante"; } else { el.textContent = `Vuelto: ${(Math.abs(diff)<0.009?0:diff).toFixed(2)} C$`; el.className = "diff-ok"; } }
     document.getElementById("clearOrderBtn").onclick = () => { if (modoRevision) return; const st = getCaja(cajaActiva); st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado(); renderOrder(); renderPayments(); };
 
-    function abrirTicket(f) { const lineas = (f.detalle || []).map((i) => `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`).join("\n"); document.getElementById("ticketContent").textContent = ["FRUTAMIX#1", `Factura: ${f.numero_correlativo || f.correlativo || f.id}`, `Fecha: ${new Date(f.fecha || f.created_at || Date.now()).toLocaleString("es-NI")}`, `Caja: ${f.caja} · Cajero: ${f.cajero}`, "----------------------------------------", lineas, "----------------------------------------", `Pago: ${f.pago}`, `Total: ${Number(f.total_cordobas ?? f.total ?? 0).toFixed(2)} C$`, `Vuelto: ${Number(f.cambio_cordobas ?? f.vuelto ?? 0).toFixed(2)} C$`].join("\n"); document.getElementById("ticketModal").classList.remove("hidden"); }
+    function abrirTicket(f) {
+      const d = desglosarFactura(f);
+      const lineas = d.items.map((i) => `${i.cantidad}x ${i.nombre} (${i.tamano}) = ${(i.cantidad * i.precio).toFixed(2)} C$`).join("\n");
+      document.getElementById("ticketContent").textContent = ["FRUTAMIX#1", `Factura: ${f.numero_correlativo || f.correlativo || f.id}`, `Fecha: ${new Date(f.fecha || f.created_at || Date.now()).toLocaleString("es-NI")}`, `Caja: ${f.caja} · Cajero: ${f.cajero}`, "----------------------------------------", lineas, "----------------------------------------", `Pago: ${f.pago}`, `Total: ${Number(f.total_cordobas ?? f.total ?? 0).toFixed(2)} C$`, `Vuelto: ${Number(f.cambio_cordobas ?? f.vuelto ?? 0).toFixed(2)} C$`].join("\n");
+      document.getElementById("ticketModal").classList.remove("hidden");
+    }
     window.verTicket = (id) => { const f = facturasCache.find((x) => String(x.id) === String(id) || String(x.correlativo || x.numero_correlativo) === String(id)); if (f) abrirTicket(f); };
     document.getElementById("closeTicketModalBtn").onclick = () => document.getElementById("ticketModal").classList.add("hidden");
     document.getElementById("printTicketBtn").onclick = () => window.print();
@@ -965,17 +999,22 @@
       autocompletarPagosElectronicos(st);
       const tasa = getTasa(), totalC = st.pedido.reduce((a, i) => a + i.precio * i.cantidad, 0), cubiertoC = st.pagos.reduce((a, p) => a + ((parseFloat(p.monto)||0)*(p.moneda==="$"?tasa:1)), 0);
       if (cubiertoC < totalC - 0.009) { status.textContent = "Monto insuficiente."; return; }
-      const pagosActivos = st.pagos.filter((p) => (parseFloat(p.monto)||0) > 0).map((p) => ({ metodo: p.metodo, moneda: p.moneda, banco: p.metodo === "Transferencia" ? (p.banco || "BAC") : null, monto: Number((parseFloat(p.monto)||0).toFixed(2)) }));
+      const pagosActivos = st.pagos.filter((p) => (parseFloat(p.monto)||0) > 0).map((p) => ({
+        metodo: p.metodo, moneda: p.moneda,
+        banco: (p.metodo === "Transferencia" || p.metodo === "Tarjeta") ? (p.banco || "BAC") : null,
+        monto: Number((parseFloat(p.monto)||0).toFixed(2))
+      }));
       const cajaId = st.cajaId || await asegurarCajaEnNube(cajaActiva);
       const correlativo = `FM1-${Math.floor(1000 + Math.random() * 9000)}`;
       const vuelto = Math.max(0, Number((cubiertoC - totalC).toFixed(2)));
-      const pagoTexto = pagosActivos.map((p) => p.metodo === "Transferencia" ? `Transferencia (${p.banco})` : p.metodo).join(", ") || "Efectivo";
+      const pagoTexto = pagosActivos.map((p) => p.banco ? `${p.metodo} (${p.banco})` : p.metodo).join(", ") || "Efectivo";
+      const detallePayload = { items: JSON.parse(JSON.stringify(st.pedido)), pagos: pagosActivos };
 
       const payload = {
         turno_id: st.turnoId || 1, sucursal_id: SUCURSAL_ID, caja_id: cajaId, cajero_id: getUsuarioIdNumerico(sesion),
         numero_correlativo: correlativo, correlativo, caja: cajaActiva, cajero: sesion.nombre,
         pago: pagoTexto, total: Number(totalC.toFixed(2)), total_cordobas: Number(totalC.toFixed(2)),
-        vuelto, cambio_cordobas: vuelto, estado: "emitida", detalle: JSON.parse(JSON.stringify(st.pedido))
+        vuelto, cambio_cordobas: vuelto, estado: "emitida", detalle: detallePayload
       };
 
       if (!sb) { status.textContent = "Sin conexión a Supabase."; return; }
@@ -984,7 +1023,7 @@
 
       facturasCache.unshift(data);
       status.textContent = `Factura ${correlativo} guardada en la nube.`;
-      abrirTicket({ ...data, detalle: payload.detalle });
+      abrirTicket(data);
       st.pedido = []; st.pagos = [crearPagoVacio()]; guardarCajasEstado();
       renderOrder(); renderPayments(); renderInvoicesTable();
     };
@@ -1000,142 +1039,107 @@
 
     async function guardarReporteZNube(reporte) {
       if (!sb) return { ok: false, error: "Sin conexión a Supabase" };
-      const fullPayload = {
-        folio: reporte.folio,
-        turno_id: reporte.turnoId ?? null,
-        caja: reporte.caja,
-        cajero: reporte.cajero,
-        apertura: reporte.apertura,
-        declarado: reporte.declarado,
-        sistema: reporte.sistema
-      };
+      const fullPayload = { folio: reporte.folio, turno_id: reporte.turnoId ?? null, caja: reporte.caja, cajero: reporte.cajero, apertura: reporte.apertura, declarado: reporte.declarado, sistema: reporte.sistema };
       let { error } = await sb.from("reportes_z").insert(fullPayload);
       if (error) {
-        const minPayload = {
-          folio: reporte.folio,
-          caja: reporte.caja,
-          cajero: reporte.cajero,
-          apertura: reporte.apertura,
-          declarado: reporte.declarado,
-          sistema: reporte.sistema
-        };
-        const retry = await sb.from("reportes_z").insert(minPayload);
+        const retry = await sb.from("reportes_z").insert({ folio: reporte.folio, caja: reporte.caja, cajero: reporte.cajero, apertura: reporte.apertura, declarado: reporte.declarado, sistema: reporte.sistema });
         error = retry.error;
       }
-      if (error) return { ok: false, error: `${error.code || ""} ${error.message}`.trim() };
-      return { ok: true };
+      return error ? { ok: false, error: error.message } : { ok: true };
     }
 
     async function borrarFacturasCajaIndividualmente(cajaNombre, facturasCaja) {
-      let borradasRemotas = 0;
-      const errores = [];
-      const idsLocales = new Set();
-
+      let borradasRemotas = 0; const errores = []; const idsLocales = new Set();
       for (const f of facturasCaja) {
-        if (f._local || String(f.id || "").startsWith("LOC-")) {
-          idsLocales.add(String(f.id));
-          continue;
-        }
+        if (f._local || String(f.id || "").startsWith("LOC-")) { idsLocales.add(String(f.id)); continue; }
         if (sb && f.id != null) {
-          const { data, error } = await sb
-            .from("facturas")
-            .delete()
-            .eq("id", Number(f.id))
-            .select("id");
+          const { data, error } = await sb.from("facturas").delete().eq("id", Number(f.id)).select("id");
           if (error) errores.push(`#${f.id}: ${error.message}`);
           else if (data?.length) borradasRemotas += data.length;
           else errores.push(`#${f.id}: sin permiso RLS DELETE`);
         }
       }
-
-      const restantes = leerLocal(STORAGE_FACTURAS).filter(
-        (f) => !idsLocales.has(String(f.id)) && !facturaPerteneceACaja(f, cajaNombre)
-      );
-      guardarLocal(STORAGE_FACTURAS, restantes);
+      guardarLocal(STORAGE_FACTURAS, leerLocal(STORAGE_FACTURAS).filter((f) => !idsLocales.has(String(f.id)) && !facturaPerteneceACaja(f, cajaNombre)));
       return { borradasRemotas, borradasLocales: idsLocales.size, errores };
     }
 
     document.getElementById("enviarCierreBtn").onclick = async () => {
       if (modoRevision) return;
       const statusEl = document.getElementById("cierreStatus");
-      statusEl.style.color = "#fbbf24";
-      statusEl.textContent = "Guardando Reporte Z y borrando facturas de esta caja...";
-
+      statusEl.style.color = "#fbbf24"; statusEl.textContent = "Calculando Reporte Z y borrando facturas del turno...";
       await cargarTodoNube();
 
-      const st = getCaja(cajaActiva);
-      const turnoIdActual = st.turnoId;
+      const st = getCaja(cajaActiva), turnoIdActual = st.turnoId;
       const declarado = {
         efC: parseFloat(document.getElementById("cierreEfectivoCordobas").value) || 0,
         efD: parseFloat(document.getElementById("cierreEfectivoDolares").value) || 0,
         nota: document.getElementById("cierreNota").value.trim(),
-        bancos: {
+        transfBancos: {
           BAC: parseFloat(document.getElementById("cierreBankBac").value) || 0,
           LAFISE: parseFloat(document.getElementById("cierreBankLafise").value) || 0,
           BAMPRO: parseFloat(document.getElementById("cierreBankBampro").value) || 0
+        },
+        tarjetaBancos: {
+          BAC: parseFloat(document.getElementById("cierreCardBac").value) || 0,
+          LAFISE: parseFloat(document.getElementById("cierreCardLafise").value) || 0,
+          BAMPRO: parseFloat(document.getElementById("cierreCardBampro").value) || 0
         }
       };
 
       const movsCaja = facturasCache.filter((f) => facturaPerteneceACaja(f, cajaActiva));
-      const filasMov = movsCaja.map((f) => ({
-        correlativo: f.numero_correlativo || f.correlativo || f.id,
-        cajero: f.cajero || "-",
-        totalC: f.estado === "anulada" ? 0 : Number(f.total_cordobas ?? f.total ?? 0),
-        totalD: 0,
-        transfC: 0,
-        bancos: f.estado === "anulada" ? "ANULADA" : "-",
-        estado: f.estado || "emitida"
-      }));
-      const factC = filasMov.reduce((a, m) => a + m.totalC, 0);
-      const sistema = { factC, factD: 0, transfTotal: 0, filasMov };
-      const folio = `Z-${Date.now().toString().slice(-6)}`;
-      const fecha = new Date().toISOString();
+      let efC = 0, efD = 0;
+      const transfBancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
+      const tarjetaBancos = { BAC: 0, LAFISE: 0, BAMPRO: 0 };
 
-      ultimoReporteZ = {
-        folio,
-        turnoId: turnoIdActual,
-        caja: cajaActiva,
-        cajero: sesion.nombre,
-        apertura: Number(st.fondoInicial || 0),
-        fecha,
-        declarado,
-        sistema
-      };
+      const filasMov = movsCaja.map((f) => {
+        const d = desglosarFactura(f);
+        efC += d.efC; efD += d.efD;
+        BANCOS.forEach((b) => { transfBancos[b] += d.transf[b] || 0; tarjetaBancos[b] += d.tarjeta[b] || 0; });
+        return { correlativo: f.numero_correlativo || f.correlativo || f.id, cajero: f.cajero || "-", efC: d.efC, efD: d.efD, transfTotal: d.transfTotal, tarjetaTotal: d.tarjetaTotal, bancos: d.bancosLabel, estado: d.estado };
+      });
 
+      const transfTotal = BANCOS.reduce((a, b) => a + transfBancos[b], 0);
+      const tarjetaTotal = BANCOS.reduce((a, b) => a + tarjetaBancos[b], 0);
+      const sistema = { efC, efD, transfBancos, tarjetaBancos, transfTotal, tarjetaTotal, factC: efC + transfTotal + tarjetaTotal, filasMov };
+      const folio = `Z-${Date.now().toString().slice(-6)}`, fecha = new Date().toISOString();
+
+      ultimoReporteZ = { folio, turnoId: turnoIdActual, caja: cajaActiva, cajero: sesion.nombre, apertura: Number(st.fondoInicial || 0), fecha, declarado, sistema };
       const zRes = await guardarReporteZNube(ultimoReporteZ);
       const listaZ = leerLocal(STORAGE_REPORTES_Z);
       listaZ.unshift({ ...ultimoReporteZ, _local: !zRes.ok });
-      guardarLocal(STORAGE_REPORTES_Z, listaZ);
-      reportesCache = listaZ;
+      guardarLocal(STORAGE_REPORTES_Z, listaZ); reportesCache = listaZ;
 
       const delRes = await borrarFacturasCajaIndividualmente(cajaActiva, movsCaja);
-
-      if (sb && turnoIdActual) {
-        await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("id", turnoIdActual);
-      }
+      if (sb && turnoIdActual) await sb.from("turnos_caja").update({ estado: "cerrado", cerrado_en: fecha }).eq("id", turnoIdActual);
 
       st.abierta = false; st.ocupadaPor = null; st.turnoId = null; st.zEmitido = true; st.pedido = []; st.pagos = [crearPagoVacio()];
       guardarCajasEstado();
-      await cargarTodoNube();
-      actualizarEstadoCajaUI();
-      renderInvoicesTable();
+      await cargarTodoNube(); actualizarEstadoCajaUI(); renderInvoicesTable();
 
       document.getElementById("cierrePaso2Box").classList.add("hidden");
       document.getElementById("cierrePaso3Box").classList.remove("hidden");
-      document.getElementById("zHeaderInfo").textContent = `${folio} · ${cajaActiva} · ${new Date(fecha).toLocaleString("es-NI")}`;
-      const difC = formatoDiferenciaZ(factC, declarado.efC, "C$");
-      document.getElementById("zCardsGrid").innerHTML = `<div class="z-card"><h4>Córdobas</h4><div class="z-line"><span>Sistema:</span><strong>${factC.toFixed(2)} C$</strong></div><div class="z-line"><span>Declarado:</span><strong>${declarado.efC.toFixed(2)} C$</strong></div><div class="z-line"><span>Diferencia:</span><strong class="${difC.clase}">${difC.texto}</strong></div></div>`;
+      document.getElementById("zHeaderInfo").textContent = `${folio} · ${cajaActiva} · ${sesion.nombre} · ${new Date(fecha).toLocaleString("es-NI")}`;
+
+      const cardRow = (label, sysV, decV, mon) => {
+        const dif = formatoDiferenciaZ(sysV, decV, mon);
+        return `<div class="z-line"><span>${label}:</span><strong>${Number(sysV).toFixed(2)} ${mon}</strong></div><div class="z-line"><span class="muted">Decl / Dif:</span><span class="${dif.clase}">${Number(decV).toFixed(2)} ${mon} ${dif.texto}</span></div>`;
+      };
+
+      document.getElementById("zCardsGrid").innerHTML = `
+        <div class="z-card"><h4>Efectivo separado</h4>${cardRow("Córdobas", efC, declarado.efC, "C$")}${cardRow("Dólares", efD, declarado.efD, "$")}</div>
+        <div class="z-card"><h4>Transferencias por banco</h4>${BANCOS.map((b) => cardRow(b, transfBancos[b], declarado.transfBancos[b], "C$")).join("")}</div>
+        <div class="z-card"><h4>Tarjetas por banco</h4>${BANCOS.map((b) => cardRow(b, tarjetaBancos[b], declarado.tarjetaBancos[b], "C$")).join("")}</div>
+      `;
+
       document.getElementById("zMovimientosBody").innerHTML = filasMov.length
-        ? filasMov.map((m) => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${m.totalC.toFixed(2)}</td><td>0.00</td><td>0.00</td><td>${m.bancos}</td><td>${m.estado}</td></tr>`).join("")
-        : `<tr><td colspan="7" class="muted">Sin facturas registradas en esta caja.</td></tr>`;
+        ? filasMov.map((m) => `<tr><td>${m.correlativo}</td><td>${m.cajero}</td><td>${m.efC.toFixed(2)}</td><td>${m.efD.toFixed(2)}</td><td>${m.transfTotal.toFixed(2)}</td><td>${m.tarjetaTotal.toFixed(2)}</td><td>${m.bancos}</td><td>${m.estado}</td></tr>`).join("")
+        : `<tr><td colspan="8" class="muted">Sin facturas en este turno.</td></tr>`;
       document.getElementById("descargarPdfZBtn").onclick = () => imprimirReporteZ(ultimoReporteZ);
 
-      const partesMsg = [];
-      partesMsg.push(zRes.ok ? `Reporte Z ${folio} guardado en Supabase.` : `Reporte Z ${folio} guardado en local (${zRes.error}).`);
-      partesMsg.push(`Facturas de ${cajaActiva} borradas: ${delRes.borradasRemotas + delRes.borradasLocales}.`);
-      if (delRes.errores.length) partesMsg.push(`Avisos: ${delRes.errores.slice(0, 3).join(" | ")}`);
+      const msg = [zRes.ok ? `Reporte Z ${folio} guardado en Supabase.` : `Reporte Z ${folio} guardado en local (${zRes.error}).`, `Facturas borradas: ${delRes.borradasRemotas + delRes.borradasLocales}.`];
+      if (delRes.errores.length) msg.push(`Avisos: ${delRes.errores.slice(0, 3).join(" | ")}`);
       statusEl.style.color = delRes.errores.length || !zRes.ok ? "#fbbf24" : "#4ade80";
-      statusEl.textContent = partesMsg.join(" ");
+      statusEl.textContent = msg.join(" ");
     };
 
     document.getElementById("finalizarTurnoBtn").onclick = () => { const c = cajaActiva; ultimoReporteZ = null; cajaActiva = null; mostrarApertura(c); };
